@@ -22,6 +22,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
       - name: Extract the base entries
+        if: matrix.node == 22
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/base"
@@ -29,4 +30,5 @@ jobs:
             git archive origin/main packs | tar -x -C "$RUNNER_TEMP/base"
           fi
       - name: Check the entries this pull request adds or changes
+        if: matrix.node == 22
         run: node tools/check.mjs "$RUNNER_TEMP/base/packs" packs

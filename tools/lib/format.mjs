@@ -12,6 +12,8 @@ export const LIBRARY_EXTENSION = {
   "windows-x64": ".dll",
 };
 
+// Keep equal to RetroPlug's InstallLimits::archiveBytes (packages/native/src/host/packs/PackArchive.hpp:29), so an
+// index never lists an archive the installer would refuse.
 // The most one archive may be: the check's download cap, and the largest `size` an entry may declare.
 export const MAX_ARCHIVE_SIZE = 256 * 1024 * 1024;
 

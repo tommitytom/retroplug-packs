@@ -27,19 +27,16 @@ with a letter. A version is `MAJOR.MINOR.PATCH` (at most nine digits a part, no 
 }
 ```
 
-A TS-only pack, as above, lists the same archive under all four platforms. A native pack lists one archive per
-platform it has a library for.
-
-The platforms are `linux-x64`, `linux-arm64`, `macos-universal` and `windows-x64`. A native pack lists the platforms it
-has a library for (`native/<platform>/<halves.native><.so|.dylib|.dll>` in the archive). A TS-only pack carries no
-library, so it lists one archive under every platform.
+The platforms are `linux-x64`, `linux-arm64`, `macos-universal` and `windows-x64`. A native pack lists one archive
+per platform it has a library for (`native/<platform>/<halves.native><.so|.dylib|.dll>` in the archive). A TS-only
+pack carries no library, so, as above, it lists the same archive under all four platforms.
 
 ## Adding a pack or a version
 
 Open a pull request that adds `packs/<id>.json` or a new entry in its `versions`. `check.yml` downloads each new
 archive and checks its size and SHA-256, that its `pack.json` names the entry's `id`, `version` and `apiLevel`, and
 that it carries the library for each platform it is listed under. Each URL must be exactly
-`<source>/releases/download/<tag>/<asset>` (no dot segments, escapes, query or fragment), and an entry holds no keys
+`<source>/releases/download/<tag>/<asset>` (no dot segments, escapes, query or fragment; the release tag must not contain `/`), and an entry holds no keys
 beyond the format's. `size` is at most 256 MiB. Run the same checks locally with
 `node tools/check.mjs <base-packs-dir> <packs-dir>`.
 

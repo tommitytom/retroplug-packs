@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { download } from "../tools/lib/archive.mjs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { check } from "../tools/check.mjs";
@@ -138,10 +139,16 @@ test("a changed source fails", async (t) => {
   assert.ok(errs.some((e) => /source never changes once a version is published/.test(e)), errs.join("\n"));
 });
 
-test("a stalled download is abandoned", async (t) => {
-  const { entry } = await setup(t, { chunked: true });
-  const errs = await run(t, null, [entry], { timeoutMs: 1 });
-  assert.ok(errs.length === 0 || errs.some((e) => /no progress|cannot download/.test(e)));
+test("a stalled download is abandoned and leaves no file; a trickle that keeps moving succeeds", async (t) => {
+  const srv = await serve({ "/hang": { hang: true }, "/trickle": { trickle: 8 } });
+  t.after(() => srv.close());
+  const dir = scratch(t);
+  const hung = join(dir, "hung.rppack");
+  await assert.rejects(download(srv.url("/hang"), hung, 1 << 20, 200), /no progress for 200 ms/);
+  assert.equal(existsSync(hung), false);
+  const slow = join(dir, "slow.rppack");
+  assert.equal(await download(srv.url("/trickle"), slow, 1 << 20, 200), 8);
+  assert.equal(readFileSync(slow).length, 8);
 });
 
 test("the command line exits 0 on a pass, 1 on a failure and 2 on a bad flag", async (t) => {

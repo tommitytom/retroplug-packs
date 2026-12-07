@@ -36,7 +36,8 @@ export function describeFile(file) {
   return { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
 }
 
-// Serves {"/name": Buffer}, or {"/name": {chunked: Buffer}} sent with no content-length. Resolves {url(path), hits,
+// Serves {"/name": Buffer}, or {"/name": {chunked: Buffer}} sent with no content-length, {hang: true} (one chunk, never ends), or
+// {trickle: n} (one byte every 50 ms, n times). Resolves {url(path), hits,
 // close()}, where hits counts the requests per path.
 export function serve(files) {
   return new Promise((resolve) => {
@@ -52,6 +53,20 @@ export function serve(files) {
       if (f.status) {
         res.statusCode = f.status;
         return res.end();
+      }
+      if (f.hang) {
+        res.write(Buffer.alloc(16));
+        return;
+      }
+      if (f.trickle) {
+        let n = 0;
+        const tick = setInterval(() => {
+          if (n++ < f.trickle) return res.write(Buffer.from([n]));
+          clearInterval(tick);
+          res.end();
+        }, 50);
+        res.on("close", () => clearInterval(tick));
+        return;
       }
       if (f.chunked) {
         const half = Math.ceil(f.chunked.length / 2);
