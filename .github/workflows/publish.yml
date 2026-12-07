@@ -17,19 +17,36 @@ permissions:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Only the tip of main publishes
+        shell: bash
+        run: |
+          git fetch --depth=1 origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "Only the tip of main publishes: $GITHUB_SHA is not it, so a re-run of an old run cannot re-sign stale packs." >&2
+            exit 1
+          fi
       - run: npm test
       - uses: actions/configure-pages@v6
       - name: Build the index
-        run: node tools/build-index.mjs --out site --live https://tommitytom.github.io/retroplug-packs/index.json
+        shell: bash
+        env:
+          FIRST_PUBLISH: ${{ vars.FIRST_PUBLISH }}
+        run: |
+          first=""
+          if [ "$FIRST_PUBLISH" = "true" ]; then first="--first"; fi
+          node tools/build-index.mjs --out site $first --live https://tommitytom.github.io/retroplug-packs/index.json
       - name: Sign the index
         run: node tools/sign-index.mjs site/index.json
         env:

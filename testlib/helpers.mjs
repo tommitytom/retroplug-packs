@@ -2,7 +2,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,8 +10,11 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-export function scratch() {
-  return mkdtempSync(join(tmpdir(), "rp-packs-test-"));
+// A private scratch folder, removed when the test `t` ends.
+export function scratch(t) {
+  const dir = mkdtempSync(join(tmpdir(), "rp-packs-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 
 // Zips `manifest` as pack.json plus empty files at each of `files` (paths inside the archive); returns the path.
@@ -33,21 +36,38 @@ export function describeFile(file) {
   return { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
 }
 
-// Serves {"/name": Buffer}; resolves {url(path), close()}.
+// Serves {"/name": Buffer}, or {"/name": {chunked: Buffer}} sent with no content-length. Resolves {url(path), hits,
+// close()}, where hits counts the requests per path.
 export function serve(files) {
   return new Promise((resolve) => {
+    const hits = {};
     const server = createServer((req, res) => {
-      const body = files[req.url];
-      if (!body) {
+      const path = req.url.split("?")[0];
+      hits[path] = (hits[path] ?? 0) + 1;
+      const f = files[path];
+      if (!f) {
         res.statusCode = 404;
         return res.end();
       }
-      res.setHeader("content-length", body.length);
-      res.end(body);
+      if (f.status) {
+        res.statusCode = f.status;
+        return res.end();
+      }
+      if (f.chunked) {
+        const half = Math.ceil(f.chunked.length / 2);
+        res.write(f.chunked.subarray(0, half));
+        return setTimeout(() => res.end(f.chunked.subarray(half)), 5);
+      }
+      res.setHeader("content-length", f.length);
+      res.end(f);
     });
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address();
-      resolve({ url: (p) => `http://127.0.0.1:${port}${p}`, close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(r))) });
+      resolve({
+        url: (p) => `http://127.0.0.1:${port}${p}`,
+        hits,
+        close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(r))),
+      });
     });
   });
 }

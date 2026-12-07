@@ -1,5 +1,6 @@
 // The pack index's entry format (schema 1). RetroPlug's packages/retroplug/src/packs/index/indexFormat.ts reads the
-// same format; a change here is a change there, in the same commit.
+// same format; a change here is a change there, in the same commit. The client ignores fields it does not know; this
+// repo is where the format is policed, so an unknown key here is refused.
 
 export const PLATFORMS = ["linux-x64", "linux-arm64", "macos-universal", "windows-x64"];
 
@@ -10,6 +11,11 @@ export const LIBRARY_EXTENSION = {
   "macos-universal": ".dylib",
   "windows-x64": ".dll",
 };
+
+// The most one archive may be: the check's download cap, and the largest `size` an entry may declare.
+export const MAX_ARCHIVE_SIZE = 256 * 1024 * 1024;
+
+const MAX_API_LEVEL = 4294967295;
 
 // Native's isPackId (PackManifest.cpp): 1 to 64 characters, a lowercase letter first, then [a-z0-9-].
 export function isPackId(id) {
@@ -24,8 +30,34 @@ export function isPackVersion(v) {
   return parts.every((p) => p.length >= 1 && p.length <= 9 && /^[0-9]+$/.test(p) && (p.length === 1 || p[0] !== "0"));
 }
 
-const SOURCE_RE = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SOURCE_RE = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
+
+function sourceParts(source) {
+  const m = typeof source === "string" ? SOURCE_RE.exec(source) : null;
+  if (!m || m[2] === "." || m[2] === "..") return null;
+  return { owner: m[1], repo: m[2] };
+}
+
+// True when `url` is exactly https://github.com/<owner>/<repo>/releases/download/<tag>/<asset> for the source's own
+// owner and repo, in the form a URL parser would print it (so no dot segments, escapes, query or fragment).
+export function isReleaseAssetUrl(url, source) {
+  const want = sourceParts(source);
+  if (!want || typeof url !== "string") return false;
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.href !== url || u.protocol !== "https:" || u.hostname !== "github.com") return false;
+  if (u.username || u.password || u.port || u.search || u.hash) return false;
+  const seg = u.pathname.split("/");
+  if (seg.length !== 7 || seg[0] !== "") return false;
+  const [, owner, repo, releases, download, tag, asset] = seg;
+  if (owner !== want.owner || repo !== want.repo || releases !== "releases" || download !== "download") return false;
+  return [tag, asset].every((s) => s !== "" && s !== "." && s !== ".." && !s.includes("%"));
+}
 
 function isObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -35,19 +67,24 @@ function nonEmptyString(v) {
   return typeof v === "string" && v.length > 0;
 }
 
-// Returns the problems with one pack entry as "path: reason" strings; empty means the entry is good. `fileName` is the
-// entry's file name without ".json" (an entry's id is its file name). `allowLocal` relaxes only the URL rule, for tests.
+// Returns the problems with one pack entry as "path: reason" strings; empty means the entry is good. `fileName` is
+// the entry's file name without ".json" (an entry's id is its file name). `allowLocal` relaxes only the URL rule, for
+// tests.
 export function validateEntry(entry, fileName, opts = {}) {
   const errors = [];
   const bad = (path, reason) => errors.push(`${path}: ${reason}`);
+  const unknownKeys = (obj, known, path) => {
+    for (const k of Object.keys(obj)) if (!known.includes(k)) bad(path ? `${path}.${k}` : k, "unknown key");
+  };
   if (!isObject(entry)) return ["entry: must be a JSON object"];
+  unknownKeys(entry, ["id", "name", "description", "license", "source", "versions"], "");
 
   if (!isPackId(entry.id)) bad("id", "must be 1 to 64 characters of [a-z0-9-], starting with a letter");
   else if (entry.id !== fileName) bad("id", `must equal the file name (${fileName})`);
   for (const key of ["name", "description", "license"]) {
     if (!nonEmptyString(entry[key])) bad(key, "must be a non-empty string");
   }
-  const sourceOk = typeof entry.source === "string" && SOURCE_RE.test(entry.source);
+  const sourceOk = sourceParts(entry.source) !== null;
   if (!sourceOk) bad("source", "must be https://github.com/<owner>/<repo>");
 
   if (!Array.isArray(entry.versions) || entry.versions.length === 0) {
@@ -58,10 +95,14 @@ export function validateEntry(entry, fileName, opts = {}) {
   entry.versions.forEach((ver, i) => {
     const vp = `versions[${i}]`;
     if (!isObject(ver)) return bad(vp, "must be an object");
-    if (!isPackVersion(ver.version)) bad(`${vp}.version`, "must be MAJOR.MINOR.PATCH (digits, no leading zero)");
-    else if (seen.has(ver.version)) bad(`${vp}.version`, `duplicate version ${ver.version}`);
+    unknownKeys(ver, ["version", "apiLevel", "archives"], vp);
+    if (!isPackVersion(ver.version)) {
+      bad(`${vp}.version`, "must be MAJOR.MINOR.PATCH (at most nine digits a part, no leading zero)");
+    } else if (seen.has(ver.version)) bad(`${vp}.version`, `duplicate version ${ver.version}`);
     else seen.add(ver.version);
-    if (!Number.isInteger(ver.apiLevel) || ver.apiLevel < 0) bad(`${vp}.apiLevel`, "must be a non-negative integer");
+    if (!Number.isInteger(ver.apiLevel) || ver.apiLevel < 0 || ver.apiLevel > MAX_API_LEVEL) {
+      bad(`${vp}.apiLevel`, `must be an integer from 0 to ${MAX_API_LEVEL}`);
+    }
     if (!isObject(ver.archives) || Object.keys(ver.archives).length === 0) {
       return bad(`${vp}.archives`, "must be an object naming at least one platform");
     }
@@ -75,17 +116,19 @@ export function validateEntry(entry, fileName, opts = {}) {
         bad(ap, "must be an object");
         continue;
       }
+      unknownKeys(ar, ["url", "sha256", "size"], ap);
       if (!nonEmptyString(ar.url)) bad(`${ap}.url`, "must be a non-empty string");
-      else if (!opts.allowLocal) {
-        const prefix = sourceOk ? `${entry.source}/releases/download/` : null;
-        if (prefix === null || !ar.url.startsWith(prefix)) {
-          bad(`${ap}.url`, `must be a release asset of the entry's source (${prefix ?? "<source>/releases/download/"}...)`);
-        }
+      else if (!opts.allowLocal && !isReleaseAssetUrl(ar.url, entry.source)) {
+        bad(`${ap}.url`, "must be exactly https://github.com/<owner>/<repo>/releases/download/<tag>/<asset> of the " +
+          "entry's own source, with no dot segments, escapes, query or fragment");
       }
       if (typeof ar.sha256 !== "string" || !SHA256_RE.test(ar.sha256)) {
-        bad(`${ap}.sha256`, `must be 64 lowercase hex characters${typeof ar.sha256 === "string" ? ` (got ${ar.sha256.length})` : ""}`);
+        const got = typeof ar.sha256 === "string" ? ` (got ${ar.sha256.length})` : "";
+        bad(`${ap}.sha256`, `must be 64 lowercase hex characters${got}`);
       }
-      if (!Number.isInteger(ar.size) || ar.size <= 0) bad(`${ap}.size`, "must be a positive integer");
+      if (!Number.isInteger(ar.size) || ar.size <= 0 || ar.size > MAX_ARCHIVE_SIZE) {
+        bad(`${ap}.size`, `must be an integer from 1 to ${MAX_ARCHIVE_SIZE}`);
+      }
     }
   });
   return errors;

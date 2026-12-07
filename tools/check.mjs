@@ -117,7 +117,7 @@ export async function check(baseDir, headDir, opts = {}) {
           if (file === undefined) {
             file = join(work, `${fetched.size}.rppack`);
             try {
-              await download(ar.url, file, maxBytes);
+              await download(ar.url, file, Math.min(ar.size + 1, maxBytes), opts.timeoutMs);
             } catch (e) {
               errors.push(`${label}: versions ${ver.version} archives.${platform}: cannot download ${ar.url}: ${e.message}`);
               file = null;
@@ -139,7 +139,13 @@ async function main(argv) {
   const opts = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--allow-local") opts.allowLocal = true;
-    else if (argv[i] === "--max-bytes") opts.maxBytes = Number(argv[++i]);
+    else if (argv[i] === "--max-bytes") {
+      opts.maxBytes = Number(argv[++i]);
+      if (!Number.isSafeInteger(opts.maxBytes) || opts.maxBytes <= 0) {
+        console.error("--max-bytes must be a positive integer");
+        return 2;
+      }
+    }
     else args.push(argv[i]);
   }
   if (args.length !== 2) {

@@ -11,3 +11,5 @@
 - No em dash characters; wrap comments and docs at 120 columns.
 - Tests run with `npm test` (`node --test`, no path argument). Fixtures are built by the tests; no binaries are
   committed.
+- A pull request touching `tools/`, `testlib/`, `package.json` or `.github/` is a code review: the check runs its own
+  code. `INDEX_SIGNING_KEY` is an environment secret of `github-pages`, not a repository secret.

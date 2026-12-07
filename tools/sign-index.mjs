@@ -23,8 +23,16 @@ function main(argv) {
     console.error("INDEX_SIGNING_KEY is not a base64 PKCS#8 Ed25519 key");
     return 1;
   }
+  if (key.asymmetricKeyType !== "ed25519") {
+    console.error("INDEX_SIGNING_KEY is not an Ed25519 key");
+    return 1;
+  }
   const bytes = readFileSync(file);
   const sig = sign(null, bytes, key);
+  if (sig.length !== 64) {
+    console.error("the signature is not 64 bytes");
+    return 1;
+  }
   if (!verify(null, bytes, createPublicKey(key), sig)) {
     console.error("the signature did not verify against its own key");
     return 1;

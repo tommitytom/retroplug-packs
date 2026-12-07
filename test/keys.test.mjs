@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runNode, scratch } from "../testlib/helpers.mjs";
@@ -10,8 +10,8 @@ function spkiFromRaw(raw) {
   return createPublicKey({ key: Buffer.concat([prefix, raw]), format: "der", type: "spki" });
 }
 
-test("keygen writes a 0600 private key, prints only the public half, and refuses to overwrite", () => {
-  const dir = scratch();
+test("keygen writes a 0600 private key, prints only the public half, and refuses to overwrite", (t) => {
+  const dir = scratch(t);
   const file = join(dir, "k.key");
   const r = runNode("tools/keygen.mjs", [file]);
   assert.equal(r.status, 0, r.stderr);
@@ -26,8 +26,8 @@ test("keygen writes a 0600 private key, prints only the public half, and refuses
   assert.ok(!again.stdout.includes(priv) && !again.stderr.includes(priv));
 });
 
-test("sign-index's signature verifies against the printed public key, and prints no key material", () => {
-  const dir = scratch();
+test("sign-index's signature verifies against the printed public key, and prints no key material", (t) => {
+  const dir = scratch(t);
   const keyFile = join(dir, "k.key");
   const pub = runNode("tools/keygen.mjs", [keyFile]).stdout.trim().split(" ")[1];
   const priv = readFileSync(keyFile, "utf8").trim();
@@ -43,8 +43,8 @@ test("sign-index's signature verifies against the printed public key, and prints
   assert.ok(!verify(null, readFileSync(index), spkiFromRaw(Buffer.from(pub, "base64")), sig));
 });
 
-test("a missing INDEX_SIGNING_KEY exits 1 naming it and writes nothing", () => {
-  const dir = scratch();
+test("a missing INDEX_SIGNING_KEY exits 1 naming it and writes nothing", (t) => {
+  const dir = scratch(t);
   const index = join(dir, "index.json");
   writeFileSync(index, "{}");
   const r = runNode("tools/sign-index.mjs", [index]);
@@ -53,11 +53,25 @@ test("a missing INDEX_SIGNING_KEY exits 1 naming it and writes nothing", () => {
   assert.ok(!existsSync(`${index}.sig`));
 });
 
-test("a malformed key exits 1 without echoing it", () => {
-  const dir = scratch();
+test("a malformed key exits 1 without echoing it", (t) => {
+  const dir = scratch(t);
   const index = join(dir, "index.json");
   writeFileSync(index, "{}");
   const r = runNode("tools/sign-index.mjs", [index], { INDEX_SIGNING_KEY: "c2VjcmV0LW5vdC1hLWtleQ==" });
   assert.equal(r.status, 1);
+  assert.match(r.stderr, /INDEX_SIGNING_KEY/);
   assert.ok(!(r.stdout + r.stderr).includes("c2VjcmV0"));
+});
+
+test("a non-Ed25519 key is refused naming INDEX_SIGNING_KEY, without printing it", (t) => {
+  const dir = scratch(t);
+  const index = join(dir, "index.json");
+  writeFileSync(index, "{}");
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const key = privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+  const r = runNode("tools/sign-index.mjs", [index], { INDEX_SIGNING_KEY: key });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /INDEX_SIGNING_KEY/);
+  assert.ok(!(r.stdout + r.stderr).includes(key));
+  assert.ok(!existsSync(`${index}.sig`));
 });

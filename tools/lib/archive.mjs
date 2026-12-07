@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import { rm } from "node:fs/promises";
+import { MAX_ARCHIVE_SIZE } from "./format.mjs";
 
-export const DEFAULT_MAX_DOWNLOAD = 256 * 1024 * 1024;
+export const DEFAULT_MAX_DOWNLOAD = MAX_ARCHIVE_SIZE;
 
 export function sha256File(file) {
   return new Promise((resolve, reject) => {
@@ -30,22 +31,30 @@ export function listEntries(file) {
     .filter((l) => l.length > 0);
 }
 
-// Streams `url` to `dest`, refusing once the running total passes `maxBytes`. Throws on any failure and leaves no file.
-export async function download(url, dest, maxBytes = DEFAULT_MAX_DOWNLOAD) {
-  const res = await fetch(url, { headers: { "Accept-Encoding": "identity" } });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  const declared = Number(res.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    await res.body?.cancel();
-    throw new Error(`download is larger than the ${maxBytes} byte cap`);
-  }
+// Streams `url` to `dest`, refusing once the running total passes `maxBytes` and aborting after `timeoutMs` without
+// progress. Throws on any failure and leaves no file.
+export async function download(url, dest, maxBytes = DEFAULT_MAX_DOWNLOAD, timeoutMs = 60000) {
+  const ctl = new AbortController();
+  let timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const touch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctl.abort(), timeoutMs);
+  };
   const out = createWriteStream(dest);
   let total = 0;
   try {
+    const res = await fetch(url, { headers: { "Accept-Encoding": "identity" }, signal: ctl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    const declared = Number(res.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel();
+      throw new Error(`download is larger than the ${maxBytes} byte cap`);
+    }
     const reader = res.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      touch();
       total += value.length;
       if (total > maxBytes) {
         await reader.cancel();
@@ -57,8 +66,9 @@ export async function download(url, dest, maxBytes = DEFAULT_MAX_DOWNLOAD) {
   } catch (e) {
     out.destroy();
     await rm(dest, { force: true });
-    throw e;
+    throw ctl.signal.aborted ? new Error(`no progress for ${timeoutMs} ms`) : e;
+  } finally {
+    clearTimeout(timer);
   }
   return total;
 }
-
