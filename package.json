@@ -1,0 +1,14 @@
+{
+  "name": "retroplug-packs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The RetroPlug pack index: entries, checks, and the signed index build",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test",
+    "check": "node tools/check.mjs",
+    "build": "node tools/build-index.mjs --out site",
+    "sign": "node tools/sign-index.mjs site/index.json"
+  }
+}

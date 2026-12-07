@@ -1,0 +1,13 @@
+# Agent guide
+
+- The signing key (`INDEX_SIGNING_KEY`, and any file `keygen` writes) is a secret: never echo, log, print or commit
+  it. The tools print the public half only, and the tests assert that.
+- Node built-ins only, no npm dependencies, and no Python in any form. The floor is Node 20.
+- Commits carry no `Co-Authored-By` trailer and no attribution of any kind.
+- The entry format is also read by RetroPlug's `packages/retroplug/src/packs/index/indexFormat.ts` (and its id and
+  version grammar by `packVersion.ts`, mirroring native's `isPackId` and `isPackVersion`). A format change lands in
+  both repos together.
+- A published version and a pack's `source` never change; the checks enforce it.
+- No em dash characters; wrap comments and docs at 120 columns.
+- Tests run with `npm test` (`node --test`, no path argument). Fixtures are built by the tests; no binaries are
+  committed.
