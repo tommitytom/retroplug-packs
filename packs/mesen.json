@@ -1,0 +1,35 @@
+{
+  "id": "mesen",
+  "name": "Mesen",
+  "description": "NES, Famicom, Master System, Game Gear and Game Boy Advance, emulated by Mesen 2",
+  "license": "GPL-3.0-only",
+  "source": "https://github.com/tommitytom/RetroPlug-mesen",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "apiLevel": 4,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.1.0/mesen-0.1.0-linux-x64.rppack",
+          "sha256": "ac559e688dc19c94805eefd1471944c5d42913d0ab5abf7a0ddc873e2e3a92a8",
+          "size": 2883729
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.1.0/mesen-0.1.0-linux-arm64.rppack",
+          "sha256": "00e647e2ad2907f77e35230dfa971abbb713dd328f5315af169744364ee272e6",
+          "size": 2751983
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.1.0/mesen-0.1.0-macos-universal.rppack",
+          "sha256": "9a91d1f5f4e455d6d3dd337ad5b86a70632d66117f727d87814230cefa0b5316",
+          "size": 4322624
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.1.0/mesen-0.1.0-windows-x64.rppack",
+          "sha256": "1478c9cc9639cbdc431b3d38cd5f723fc4a7f4a2e0dc3a57615f17b39f4b8a93",
+          "size": 2252227
+        }
+      }
+    }
+  ]
+}
