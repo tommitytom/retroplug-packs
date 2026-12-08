@@ -69,3 +69,7 @@ build refuses to go backwards. Clients refuse an index whose sequence is below t
   INDEX_SIGNING_KEY; export INDEX_SIGNING_KEY`, not on a command line)
 - `node tools/check.mjs <base-dir> <head-dir>`
 - `npm test`
+
+## History
+
+The first publish was an empty index. Mesen 0.1.0 was added by pull request #1.
