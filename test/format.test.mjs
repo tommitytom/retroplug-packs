@@ -104,3 +104,46 @@ test("apiLevel and size are bounded", () => {
   assert.match(refused((e) => (e.versions[0].archives["linux-x64"].size = 256 * 1024 * 1024 + 1))[0], /size: must be an integer/);
   assert.deepEqual(refused((e) => (e.versions[0].apiLevel = 4294967295)), []);
 });
+
+const FIELDS = () => ({
+  provides: { platforms: ["nes"] },
+  requires: { platforms: ["gb"], packs: ["other-pack"] },
+  romRules: [{ platform: "nes", extensions: [".nes"], bytes: [{ at: 0, hex: "4e45531a" }] }, { extensions: [".gb"] }],
+});
+
+test("a version with good provides, requires and romRules passes, and each is optional", () => {
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], FIELDS())), []);
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { provides: { platforms: [] } })), []);
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { requires: { platforms: [], packs: [] }, romRules: [] })), []);
+});
+
+test("malformed provides, requires and romRules are refused with their path", () => {
+  const cases = [
+    [{ provides: [] }, /^versions\[0\]\.provides: must be an object/],
+    [{ provides: { platforms: ["Bad"] } }, /^versions\[0\]\.provides\.platforms\[0\]: must be 1 to 32 characters/],
+    [{ provides: { platforms: "nes" } }, /^versions\[0\]\.provides\.platforms: must be an array/],
+    [{ provides: {} }, /^versions\[0\]\.provides\.platforms: must be an array/],
+    [{ provides: { platforms: [], nodeTypes: [] } }, /^versions\[0\]\.provides\.nodeTypes: unknown key/],
+    [{ requires: { packs: [1] } }, /^versions\[0\]\.requires\.platforms: must be an array/],
+    [{ requires: { platforms: [], packs: [1] } }, /^versions\[0\]\.requires\.packs\[0\]: must be 1 to 64/],
+    [{ requires: { platforms: [], packs: ["Bad_Id"] } }, /^versions\[0\]\.requires\.packs\[0\]: /],
+    [{ requires: { platforms: ["x y"], packs: [] } }, /^versions\[0\]\.requires\.platforms\[0\]: /],
+    [{ requires: { platforms: [], packs: [], extra: 1 } }, /^versions\[0\]\.requires\.extra: unknown key/],
+    [{ requires: [] }, /^versions\[0\]\.requires: must be an object/],
+    [{ romRules: {} }, /^versions\[0\]\.romRules: must be an array/],
+    [{ romRules: [{ extensions: [] }] }, /^versions\[0\]\.romRules\[0\]\.extensions: must hold 1 to 8/],
+    [{ romRules: [{ extensions: [".nes"], x: 1 }] }, /^versions\[0\]\.romRules\[0\]\.x: unknown key/],
+  ];
+  for (const [over, re] of cases) {
+    const errs = refused((e) => Object.assign(e.versions[0], over));
+    assert.match(errs[0] ?? "", re, JSON.stringify(over));
+  }
+});
+
+test("a console rule naming a platform its own provides.platforms lacks is refused", () => {
+  const rule = { platform: "nes", extensions: [".nes"] };
+  const errs = refused((e) => Object.assign(e.versions[0], { romRules: [rule] }));
+  assert.deepEqual(errs, ["versions[0].romRules[0].platform: nes is not one of the pack's provides.platforms"]);
+  const other = refused((e) => Object.assign(e.versions[0], { provides: { platforms: ["snes"] }, romRules: [rule] }));
+  assert.equal(other.length, 1);
+});

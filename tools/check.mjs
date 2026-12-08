@@ -10,6 +10,7 @@ import { basename, join } from "node:path";
 import { deepStrictEqual } from "node:assert";
 import { DEFAULT_MAX_DOWNLOAD, download, listEntries, readPackJson, sha256File } from "./lib/archive.mjs";
 import { LIBRARY_EXTENSION, PLATFORMS, validateEntry } from "./lib/format.mjs";
+import { fieldsOf } from "./fields.mjs";
 import { isMain } from "./lib/main.mjs";
 
 function readDir(dir) {
@@ -56,6 +57,14 @@ async function checkArchive(entry, ver, platform, ar, file, errors, label) {
   }
   if (manifest.apiLevel !== ver.apiLevel) {
     errors.push(`${at}: pack.json names apiLevel ${JSON.stringify(manifest.apiLevel)}, not ${ver.apiLevel}`);
+  }
+  const want = fieldsOf(manifest);
+  for (const field of ["provides", "requires", "romRules"]) {
+    const empty = field === "romRules" ? [] : field === "provides" ? { platforms: [] } : { platforms: [], packs: [] };
+    const normal = (v) => (field === "romRules" ? v ?? [] : { ...empty, ...(v ?? {}) });
+    if (!same(normal(ver[field]), normal(want[field]))) {
+      errors.push(`${at}: ${field} differ from the archive's pack.json`);
+    }
   }
   const stem = manifest.halves && typeof manifest.halves === "object" ? manifest.halves.native : undefined;
   if (typeof stem === "string" && stem.length > 0) {
