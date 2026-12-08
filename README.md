@@ -31,6 +31,34 @@ The platforms are `linux-x64`, `linux-arm64`, `macos-universal` and `windows-x64
 per platform it has a library for (`native/<platform>/<halves.native><.so|.dylib|.dll>` in the archive). A TS-only
 pack carries no library, so, as above, it lists the same archive under all four platforms.
 
+### Provides, requires and ROM rules
+
+A version may also carry three optional fields, each equal to the same member of the archive's `pack.json` (absent
+means empty), so a client can plan an install without downloading the archive:
+
+Inside `provides` and `requires` every member is optional too (absent reads as empty); an id appears at most once in
+a list, and an unknown key is refused.
+
+- `provides`: `{ "platforms": [...] }`, the platform ids the pack supplies (1 to 32 characters of `a-z0-9-`, a letter
+  first).
+- `requires`: `{ "platforms": [...], "packs": [...] }`, the platforms and the pack ids it needs.
+- `romRules`: the rules saying which ROM files are the pack's (at most 32; the grammar is RetroPlug's
+  `packages/retroplug/src/packs/resolve/romRules.ts`, copied in `tools/lib/romRules.mjs`). A rule with a `platform`
+  must name one of the version's own `provides.platforms`.
+
+The check also refuses an archive whose `pack.json` has a malformed `romRules` (it is never read as empty). It refuses a
+new version whose three fields differ from its archive's `pack.json` (`provides.platforms`,
+`requires.platforms`, `requires.packs` and `romRules`, exact, order kept). Produce them with
+`node tools/fields.mjs <archive.rppack>`, which prints the non-empty ones as JSON to paste into the version:
+
+```json
+{ "version": "1.0.0", "apiLevel": 4,
+  "provides": { "platforms": ["nes"] },
+  "requires": { "platforms": [], "packs": ["other-pack"] },
+  "romRules": [{ "platform": "nes", "extensions": [".nes"], "bytes": [{ "at": 0, "hex": "4e45531a" }] }],
+  "archives": { "linux-x64": { "url": "<the release asset URL>", "sha256": "<64 lowercase hex>", "size": 1234 } } }
+```
+
 ## Adding a pack or a version
 
 Open a pull request that adds `packs/<id>.json` or a new entry in its `versions`. `check.yml` downloads each new
@@ -68,4 +96,6 @@ build refuses to go backwards. Clients refuse an index whose sequence is below t
 - `node tools/sign-index.mjs <dir>/index.json`, with `INDEX_SIGNING_KEY` in the environment (read it with `read -rs
   INDEX_SIGNING_KEY; export INDEX_SIGNING_KEY`, not on a command line)
 - `node tools/check.mjs <base-dir> <head-dir>`
+- `node tools/fields.mjs <archive.rppack>`: the `provides`, `requires` and `romRules` of an archive's `pack.json`, as
+  JSON for a version.
 - `npm test`

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { download } from "../tools/lib/archive.mjs";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { check } from "../tools/check.mjs";
 import { ROOT, describeFile, goodEntry, makeArchive, scratch, serve, writeEntry } from "../testlib/helpers.mjs";
@@ -179,4 +179,94 @@ test("an empty base and an empty head (only .gitkeep) pass", async (t) => {
   writeFileSync(join(dir, "base", ".gitkeep"), "");
   writeFileSync(join(dir, "head", ".gitkeep"), "");
   assert.deepEqual(await check(join(dir, "base"), join(dir, "head")), []);
+});
+
+const FIELDS = () => ({
+  provides: { platforms: ["nes"] },
+  requires: { platforms: ["gb"], packs: ["other-pack"] },
+  romRules: [{ platform: "nes", extensions: [".nes"], bytes: [{ at: 0, hex: "4e45531a" }] }, { extensions: [".gb"] }],
+});
+
+// A setup whose archive declares FIELDS(); `entryFields` is what the entry says (default: the same).
+async function withFields(t, entryFields = FIELDS(), archiveFields = FIELDS()) {
+  const s = await setup(t, { archiveManifest: manifest({ ...archiveFields, provides: { ...archiveFields.provides, nodeTypes: ["x"] } }) });
+  Object.assign(s.entry.versions[0], entryFields);
+  return s;
+}
+
+test("a version whose fields equal its archive's pack.json passes", async (t) => {
+  const { entry } = await withFields(t);
+  assert.deepEqual(await run(t, null, [entry]), []);
+});
+
+test("a version and an archive both without the fields pass; an absent field equals an empty one", async (t) => {
+  const { entry } = await setup(t);
+  assert.deepEqual(await run(t, null, [entry]), []);
+  const empty = await setup(t, { archiveManifest: manifest({ requires: { platforms: [], packs: [] }, romRules: [] }) });
+  assert.deepEqual(await run(t, null, [empty.entry]), []);
+});
+
+test("a version whose romRules, requires or provides differ from the archive's fails", async (t) => {
+  const rules = FIELDS();
+  rules.romRules = [rules.romRules[1]];
+  let errs = await run(t, null, [(await withFields(t, rules)).entry]);
+  assert.ok(errs.some((e) => /versions 1\.0\.0 archives\.linux-x64: romRules differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+
+  const reordered = FIELDS();
+  reordered.romRules.reverse();
+  errs = await run(t, null, [(await withFields(t, reordered)).entry]);
+  assert.ok(errs.some((e) => /: romRules differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+
+  const req = FIELDS();
+  req.requires.platforms = ["snes"];
+  errs = await run(t, null, [(await withFields(t, req)).entry]);
+  assert.ok(errs.some((e) => /: requires differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+  assert.ok(!errs.some((e) => /romRules|provides/.test(e)));
+
+  const reqPacks = FIELDS();
+  reqPacks.requires.packs = [];
+  errs = await run(t, null, [(await withFields(t, reqPacks)).entry]);
+  assert.ok(errs.some((e) => /: requires differ/.test(e)), errs.join("\n"));
+
+  const prov = FIELDS();
+  prov.provides.platforms = ["nes", "gb"];
+  errs = await run(t, null, [(await withFields(t, prov)).entry]);
+  assert.ok(errs.some((e) => /: provides differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+});
+
+test("an archive declaring rules the entry omits fails, and an entry declaring fields the archive lacks fails", async (t) => {
+  const omitted = await withFields(t, {});
+  let errs = await run(t, null, [omitted.entry]);
+  for (const f of ["provides", "requires", "romRules"]) {
+    assert.ok(errs.some((e) => new RegExp(`: ${f} differ from the archive's pack\\.json`).test(e)), f);
+  }
+  const extra = await setup(t);
+  Object.assign(extra.entry.versions[0], { romRules: [{ extensions: [".nes"] }] });
+  errs = await run(t, null, [extra.entry]);
+  assert.ok(errs.some((e) => /: romRules differ/.test(e)), errs.join("\n"));
+});
+
+test("an archive whose romRules is malformed fails the check, never read as empty", async (t) => {
+  const bad = await setup(t, { archiveManifest: manifest({ romRules: { extensions: [".nes"] } }) });
+  const errs = await run(t, null, [bad.entry]);
+  assert.ok(errs.some((e) => /archives\.linux-x64: the archive's pack\.json romRules: must be an array/.test(e)), errs.join("\n"));
+  const rule = await setup(t, { archiveManifest: manifest({ romRules: [{ extensions: [] }] }) });
+  const errs2 = await run(t, null, [rule.entry]);
+  assert.ok(errs2.some((e) => /pack\.json romRules\[0\]\.extensions: must hold 1 to 8/.test(e)), errs2.join("\n"));
+});
+
+test("fields.mjs prints the non-empty fields of an archive's pack.json, and {} for none", (t) => {
+  const dir = scratch(t);
+  const go = (file) => execFileSync(process.execPath, [join(ROOT, "tools/fields.mjs"), file], { cwd: ROOT }).toString();
+  const f = FIELDS();
+  const withAll = makeArchive(dir, "all", manifest({ ...f, provides: { ...f.provides, roles: ["r"] } }));
+  assert.equal(go(withAll), JSON.stringify({ provides: f.provides, requires: f.requires, romRules: f.romRules }, null, 2) + "\n");
+  assert.equal(go(makeArchive(dir, "none", manifest())), "{}\n");
+  const onlyPacks = makeArchive(dir, "packs", manifest({ requires: { packs: ["p"] } }));
+  assert.equal(go(onlyPacks), JSON.stringify({ requires: { platforms: [], packs: ["p"] } }, null, 2) + "\n");
+  assert.throws(() => execFileSync(process.execPath, [join(ROOT, "tools/fields.mjs")], { cwd: ROOT, stdio: "pipe" }));
+  const malformed = makeArchive(dir, "bad", manifest({ romRules: {} }));
+  const r = spawnSync(process.execPath, [join(ROOT, "tools/fields.mjs"), malformed], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pack\.json romRules: must be an array/);
 });

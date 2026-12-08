@@ -7,6 +7,10 @@
 - The entry format is also read by RetroPlug's `packages/retroplug/src/packs/index/indexFormat.ts` (and its id and
   version grammar by `packVersion.ts`, mirroring native's `isPackId` and `isPackVersion`). A format change lands in
   both repos together.
+- The ROM rule grammar (`tools/lib/romRules.mjs`) is also RetroPlug's
+  `packages/retroplug/src/packs/resolve/romRules.ts`, held to one case file in both repos
+  (`test/fixtures/rom-rules-cases.json` here, `tools/fixtures/rom-rules/cases.json` there, byte copies). Change them
+  together.
 - A published version and a pack's `source` never change; the checks enforce it.
 - No em dash characters; wrap comments and docs at 120 columns.
 - Tests run with `npm test` (`node --test`, no path argument). Fixtures are built by the tests; no binaries are

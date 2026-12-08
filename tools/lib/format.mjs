@@ -2,6 +2,8 @@
 // same format; a change here is a change there, in the same commit. The client ignores fields it does not know; this
 // repo is where the format is policed, so an unknown key here is refused.
 
+import { PLATFORM_ID, romRulesProblems } from "./romRules.mjs";
+
 export const PLATFORMS = ["linux-x64", "linux-arm64", "macos-universal", "windows-x64"];
 
 // The library extension per platform, as RetroPlug's libraryFileName writes it (no prefix).
@@ -69,6 +71,48 @@ function nonEmptyString(v) {
   return typeof v === "string" && v.length > 0;
 }
 
+// An optional id list (absent reads as empty): an array of ids that pass `good`, none twice.
+function idList(obj, key, path, good, what, bad) {
+  if (!(key in obj)) return [];
+  const p = `${path}.${key}`;
+  if (!Array.isArray(obj[key])) {
+    bad(p, `must be an array of ${what} ids`);
+    return [];
+  }
+  const seen = new Set();
+  obj[key].forEach((id, i) => {
+    if (!good(id)) bad(`${p}[${i}]`, `must be a valid ${what} id`);
+    else if (seen.has(id)) bad(`${p}[${i}]`, `duplicate ${what} id ${id}`);
+    else seen.add(id);
+  });
+  return obj[key].filter((id) => typeof id === "string");
+}
+
+const isPlatformId = (id) => typeof id === "string" && PLATFORM_ID.test(id);
+
+// A version's provides: { platforms }, strict, members optional. Returns the platforms it names, for the rules to
+// check against.
+function providesProblems(ver, vp, bad, unknownKeys) {
+  if (!("provides" in ver)) return [];
+  const p = `${vp}.provides`;
+  if (!isObject(ver.provides)) {
+    bad(p, "must be an object");
+    return [];
+  }
+  unknownKeys(ver.provides, ["platforms"], p);
+  return idList(ver.provides, "platforms", p, isPlatformId, "platform", bad);
+}
+
+// A version's requires: { platforms, packs }, strict, members optional.
+function requiresProblems(ver, vp, bad, unknownKeys) {
+  if (!("requires" in ver)) return;
+  const p = `${vp}.requires`;
+  if (!isObject(ver.requires)) return bad(p, "must be an object");
+  unknownKeys(ver.requires, ["platforms", "packs"], p);
+  idList(ver.requires, "platforms", p, isPlatformId, "platform", bad);
+  idList(ver.requires, "packs", p, isPackId, "pack", bad);
+}
+
 // Returns the problems with one pack entry as "path: reason" strings; empty means the entry is good. `fileName` is
 // the entry's file name without ".json" (an entry's id is its file name). `allowLocal` relaxes only the URL rule, for
 // tests.
@@ -97,7 +141,12 @@ export function validateEntry(entry, fileName, opts = {}) {
   entry.versions.forEach((ver, i) => {
     const vp = `versions[${i}]`;
     if (!isObject(ver)) return bad(vp, "must be an object");
-    unknownKeys(ver, ["version", "apiLevel", "archives"], vp);
+    unknownKeys(ver, ["version", "apiLevel", "archives", "provides", "requires", "romRules"], vp);
+    const provided = providesProblems(ver, vp, bad, unknownKeys);
+    requiresProblems(ver, vp, bad, unknownKeys);
+    if ("romRules" in ver) {
+      for (const why of romRulesProblems(ver.romRules, provided)) errors.push(`${vp}.${why}`);
+    }
     if (!isPackVersion(ver.version)) {
       bad(`${vp}.version`, "must be MAJOR.MINOR.PATCH (at most nine digits a part, no leading zero)");
     } else if (seen.has(ver.version)) bad(`${vp}.version`, `duplicate version ${ver.version}`);
