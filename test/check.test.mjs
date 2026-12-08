@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { download } from "../tools/lib/archive.mjs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -170,4 +170,13 @@ test("the command line exits 0 on a pass, 1 on a failure and 2 on a bad flag", a
     const r = await go([join(dir, "base"), join(dir, "head"), "--max-bytes", v]);
     assert.equal(r.code, 2, v);
   }
+});
+
+test("an empty base and an empty head (only .gitkeep) pass", async (t) => {
+  const dir = scratch(t);
+  mkdirSync(join(dir, "base"));
+  mkdirSync(join(dir, "head"));
+  writeFileSync(join(dir, "base", ".gitkeep"), "");
+  writeFileSync(join(dir, "head", ".gitkeep"), "");
+  assert.deepEqual(await check(join(dir, "base"), join(dir, "head")), []);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { chooseSequence } from "../tools/build-index.mjs";
@@ -114,4 +114,20 @@ test("an invalid entry fails the build, naming its path", (t) => {
   const r = runNode("tools/build-index.mjs", ["--packs", join(dir, "packs"), "--out", join(dir, "site")]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /tsfix\.json: versions\[0\]\.version/);
+});
+
+test("an empty packs folder holding only .gitkeep builds an empty index", (t) => {
+  const dir = scratch(t);
+  mkdirSync(join(dir, "packs"));
+  writeFileSync(join(dir, "packs", ".gitkeep"), "");
+  const r = runNode("tools/build-index.mjs", ["--packs", join(dir, "packs"), "--out", join(dir, "site"), "--sequence", "7"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "site", "index.json"), "utf8")), { schema: 1, sequence: 7, packs: [] });
+});
+
+test("a missing packs folder builds an empty index", (t) => {
+  const dir = scratch(t);
+  const r = runNode("tools/build-index.mjs", ["--packs", join(dir, "nope"), "--out", join(dir, "site"), "--sequence", "7"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "site", "index.json"), "utf8")), { schema: 1, sequence: 7, packs: [] });
 });

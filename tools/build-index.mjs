@@ -3,13 +3,16 @@
 // only rises; a chosen sequence not above the live one is refused. A live index that cannot be read is fatal, except
 // that --first says there is none yet (the very first publish) and a 404 or a missing file then counts as sequence 0.
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, basename } from "node:path";
 import { validateEntry } from "./lib/format.mjs";
 import { isMain } from "./lib/main.mjs";
 
 export function loadEntries(packsDir) {
-  const files = readdirSync(packsDir).filter((f) => f.endsWith(".json")).sort();
+  // A missing or empty packs/ is no packs; dotfiles (packs/.gitkeep) are never entries.
+  const files = existsSync(packsDir)
+    ? readdirSync(packsDir).filter((f) => !f.startsWith(".") && f.endsWith(".json")).sort()
+    : [];
   const entries = [];
   const errors = [];
   for (const f of files) {

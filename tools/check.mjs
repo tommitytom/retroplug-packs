@@ -15,7 +15,7 @@ import { isMain } from "./lib/main.mjs";
 function readDir(dir) {
   const out = new Map();
   if (!existsSync(dir)) return out;
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+  for (const f of readdirSync(dir).filter((n) => !n.startsWith(".") && n.endsWith(".json"))) {
     const text = readFileSync(join(dir, f), "utf8");
     let value;
     try {
