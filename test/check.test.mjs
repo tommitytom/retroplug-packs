@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { download } from "../tools/lib/archive.mjs";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { check } from "../tools/check.mjs";
 import { ROOT, describeFile, goodEntry, makeArchive, scratch, serve, writeEntry } from "../testlib/helpers.mjs";
@@ -246,6 +246,15 @@ test("an archive declaring rules the entry omits fails, and an entry declaring f
   assert.ok(errs.some((e) => /: romRules differ/.test(e)), errs.join("\n"));
 });
 
+test("an archive whose romRules is malformed fails the check, never read as empty", async (t) => {
+  const bad = await setup(t, { archiveManifest: manifest({ romRules: { extensions: [".nes"] } }) });
+  const errs = await run(t, null, [bad.entry]);
+  assert.ok(errs.some((e) => /archives\.linux-x64: the archive's pack\.json romRules: must be an array/.test(e)), errs.join("\n"));
+  const rule = await setup(t, { archiveManifest: manifest({ romRules: [{ extensions: [] }] }) });
+  const errs2 = await run(t, null, [rule.entry]);
+  assert.ok(errs2.some((e) => /pack\.json romRules\[0\]\.extensions: must hold 1 to 8/.test(e)), errs2.join("\n"));
+});
+
 test("fields.mjs prints the non-empty fields of an archive's pack.json, and {} for none", (t) => {
   const dir = scratch(t);
   const go = (file) => execFileSync(process.execPath, [join(ROOT, "tools/fields.mjs"), file], { cwd: ROOT }).toString();
@@ -256,4 +265,8 @@ test("fields.mjs prints the non-empty fields of an archive's pack.json, and {} f
   const onlyPacks = makeArchive(dir, "packs", manifest({ requires: { packs: ["p"] } }));
   assert.equal(go(onlyPacks), JSON.stringify({ requires: { platforms: [], packs: ["p"] } }, null, 2) + "\n");
   assert.throws(() => execFileSync(process.execPath, [join(ROOT, "tools/fields.mjs")], { cwd: ROOT, stdio: "pipe" }));
+  const malformed = makeArchive(dir, "bad", manifest({ romRules: {} }));
+  const r = spawnSync(process.execPath, [join(ROOT, "tools/fields.mjs"), malformed], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pack\.json romRules: must be an array/);
 });

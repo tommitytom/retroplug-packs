@@ -71,20 +71,27 @@ function nonEmptyString(v) {
   return typeof v === "string" && v.length > 0;
 }
 
-function platformList(list, path, bad) {
-  if (!Array.isArray(list)) {
-    bad(path, "must be an array of platform ids");
+// An optional id list (absent reads as empty): an array of ids that pass `good`, none twice.
+function idList(obj, key, path, good, what, bad) {
+  if (!(key in obj)) return [];
+  const p = `${path}.${key}`;
+  if (!Array.isArray(obj[key])) {
+    bad(p, `must be an array of ${what} ids`);
     return [];
   }
-  list.forEach((p, i) => {
-    if (typeof p !== "string" || !PLATFORM_ID.test(p)) {
-      bad(`${path}[${i}]`, "must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter");
-    }
+  const seen = new Set();
+  obj[key].forEach((id, i) => {
+    if (!good(id)) bad(`${p}[${i}]`, `must be a valid ${what} id`);
+    else if (seen.has(id)) bad(`${p}[${i}]`, `duplicate ${what} id ${id}`);
+    else seen.add(id);
   });
-  return list.filter((p) => typeof p === "string");
+  return obj[key].filter((id) => typeof id === "string");
 }
 
-// A version's provides: { platforms }, strict. Returns the platforms it names, for the rules to check against.
+const isPlatformId = (id) => typeof id === "string" && PLATFORM_ID.test(id);
+
+// A version's provides: { platforms }, strict, members optional. Returns the platforms it names, for the rules to
+// check against.
 function providesProblems(ver, vp, bad, unknownKeys) {
   if (!("provides" in ver)) return [];
   const p = `${vp}.provides`;
@@ -93,28 +100,17 @@ function providesProblems(ver, vp, bad, unknownKeys) {
     return [];
   }
   unknownKeys(ver.provides, ["platforms"], p);
-  if (!("platforms" in ver.provides)) {
-    bad(`${p}.platforms`, "must be an array of platform ids");
-    return [];
-  }
-  return platformList(ver.provides.platforms, `${p}.platforms`, bad);
+  return idList(ver.provides, "platforms", p, isPlatformId, "platform", bad);
 }
 
-// A version's requires: { platforms, packs }, strict.
+// A version's requires: { platforms, packs }, strict, members optional.
 function requiresProblems(ver, vp, bad, unknownKeys) {
   if (!("requires" in ver)) return;
   const p = `${vp}.requires`;
   if (!isObject(ver.requires)) return bad(p, "must be an object");
   unknownKeys(ver.requires, ["platforms", "packs"], p);
-  if (!("platforms" in ver.requires)) bad(`${p}.platforms`, "must be an array of platform ids");
-  else platformList(ver.requires.platforms, `${p}.platforms`, bad);
-  if (!("packs" in ver.requires) || !Array.isArray(ver.requires.packs)) {
-    bad(`${p}.packs`, "must be an array of pack ids");
-  } else {
-    ver.requires.packs.forEach((id, i) => {
-      if (!isPackId(id)) bad(`${p}.packs[${i}]`, "must be 1 to 64 characters of [a-z0-9-], starting with a letter");
-    });
-  }
+  idList(ver.requires, "platforms", p, isPlatformId, "platform", bad);
+  idList(ver.requires, "packs", p, isPackId, "pack", bad);
 }
 
 // Returns the problems with one pack entry as "path: reason" strings; empty means the entry is good. `fileName` is

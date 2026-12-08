@@ -115,17 +115,24 @@ test("a version with good provides, requires and romRules passes, and each is op
   assert.deepEqual(refused((e) => Object.assign(e.versions[0], FIELDS())), []);
   assert.deepEqual(refused((e) => Object.assign(e.versions[0], { provides: { platforms: [] } })), []);
   assert.deepEqual(refused((e) => Object.assign(e.versions[0], { requires: { platforms: [], packs: [] }, romRules: [] })), []);
+  // Members inside provides and requires are optional too: absent reads as empty.
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { provides: {}, requires: {} })), []);
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { requires: { packs: ["p"] } })), []);
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { requires: { platforms: ["gb"] } })), []);
 });
 
 test("malformed provides, requires and romRules are refused with their path", () => {
   const cases = [
     [{ provides: [] }, /^versions\[0\]\.provides: must be an object/],
-    [{ provides: { platforms: ["Bad"] } }, /^versions\[0\]\.provides\.platforms\[0\]: must be 1 to 32 characters/],
+    [{ provides: { platforms: ["Bad"] } }, /^versions\[0\]\.provides\.platforms\[0\]: must be a valid platform id/],
     [{ provides: { platforms: "nes" } }, /^versions\[0\]\.provides\.platforms: must be an array/],
-    [{ provides: {} }, /^versions\[0\]\.provides\.platforms: must be an array/],
     [{ provides: { platforms: [], nodeTypes: [] } }, /^versions\[0\]\.provides\.nodeTypes: unknown key/],
-    [{ requires: { packs: [1] } }, /^versions\[0\]\.requires\.platforms: must be an array/],
-    [{ requires: { platforms: [], packs: [1] } }, /^versions\[0\]\.requires\.packs\[0\]: must be 1 to 64/],
+    [{ requires: { packs: [1] } }, /^versions\[0\]\.requires\.packs\[0\]: must be a valid pack id/],
+    [{ requires: { platforms: [], packs: [1] } }, /^versions\[0\]\.requires\.packs\[0\]: must be a valid pack id/],
+    [{ requires: { packs: "x" } }, /^versions\[0\]\.requires\.packs: must be an array of pack ids/],
+    [{ provides: { platforms: ["nes", "nes"] } }, /^versions\[0\]\.provides\.platforms\[1\]: duplicate platform id nes/],
+    [{ requires: { platforms: ["gb", "gb"] } }, /^versions\[0\]\.requires\.platforms\[1\]: duplicate platform id gb/],
+    [{ requires: { packs: ["a", "b", "a"] } }, /^versions\[0\]\.requires\.packs\[2\]: duplicate pack id a/],
     [{ requires: { platforms: [], packs: ["Bad_Id"] } }, /^versions\[0\]\.requires\.packs\[0\]: /],
     [{ requires: { platforms: ["x y"], packs: [] } }, /^versions\[0\]\.requires\.platforms\[0\]: /],
     [{ requires: { platforms: [], packs: [], extra: 1 } }, /^versions\[0\]\.requires\.extra: unknown key/],

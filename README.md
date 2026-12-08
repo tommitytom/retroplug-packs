@@ -36,6 +36,9 @@ pack carries no library, so, as above, it lists the same archive under all four 
 A version may also carry three optional fields, each equal to the same member of the archive's `pack.json` (absent
 means empty), so a client can plan an install without downloading the archive:
 
+Inside `provides` and `requires` every member is optional too (absent reads as empty); an id appears at most once in
+a list, and an unknown key is refused.
+
 - `provides`: `{ "platforms": [...] }`, the platform ids the pack supplies (1 to 32 characters of `a-z0-9-`, a letter
   first).
 - `requires`: `{ "platforms": [...], "packs": [...] }`, the platforms and the pack ids it needs.
@@ -43,7 +46,8 @@ means empty), so a client can plan an install without downloading the archive:
   `packages/retroplug/src/packs/resolve/romRules.ts`, copied in `tools/lib/romRules.mjs`). A rule with a `platform`
   must name one of the version's own `provides.platforms`.
 
-The check refuses a new version whose three fields differ from its archive's `pack.json` (`provides.platforms`,
+The check also refuses an archive whose `pack.json` has a malformed `romRules` (it is never read as empty). It refuses a
+new version whose three fields differ from its archive's `pack.json` (`provides.platforms`,
 `requires.platforms`, `requires.packs` and `romRules`, exact, order kept). Produce them with
 `node tools/fields.mjs <archive.rppack>`, which prints the non-empty ones as JSON to paste into the version:
 
