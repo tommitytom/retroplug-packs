@@ -8,9 +8,10 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { deepStrictEqual } from "node:assert";
-import { DEFAULT_MAX_DOWNLOAD, download, listEntries, readPackJson, sha256File } from "./lib/archive.mjs";
+import { DEFAULT_MAX_DOWNLOAD, download, entrySize, listEntries, readPackJson, sha256File } from "./lib/archive.mjs";
 import { LIBRARY_EXTENSION, PLATFORMS, validateEntry } from "./lib/format.mjs";
-import { fieldsOf, romRulesProblemsOf } from "./lib/fields.mjs";
+import { fieldsOf, packRomsProblemsOf, romRulesProblemsOf } from "./lib/fields.mjs";
+import { PACK_ROM_LIMITS, packRomFileProblems, parsePackRoms } from "./lib/packRoms.mjs";
 import { isMain } from "./lib/main.mjs";
 
 function readDir(dir) {
@@ -60,12 +61,23 @@ async function checkArchive(entry, ver, platform, ar, file, errors, label) {
   }
   const ruleProblems = romRulesProblemsOf(manifest);
   for (const why of ruleProblems) errors.push(`${at}: the archive's pack.json ${why}`);
+  const romProblems = packRomsProblemsOf(manifest);
+  for (const why of romProblems) errors.push(`${at}: the archive's pack.json ${why}`);
   const want = fieldsOf(manifest);
-  for (const field of ["provides", "requires", "romRules"]) {
-    const empty = field === "romRules" ? [] : field === "provides" ? { platforms: [] } : { platforms: [], packs: [] };
-    const normal = (v) => (field === "romRules" ? v ?? [] : { ...empty, ...(v ?? {}) });
-    if (!(field === "romRules" && ruleProblems.length) && !same(normal(ver[field]), normal(want[field]))) {
+  for (const field of ["provides", "requires", "romRules", "roms"]) {
+    const isList = field === "romRules" || field === "roms";
+    const empty = field === "provides" ? { platforms: [] } : { platforms: [], packs: [] };
+    const normal = (v) => (isList ? v ?? [] : { ...empty, ...(v ?? {}) });
+    const skipped = (field === "romRules" && ruleProblems.length) || (field === "roms" && romProblems.length);
+    if (!skipped && !same(normal(ver[field]), normal(want[field]))) {
       errors.push(`${at}: ${field} differ from the archive's pack.json`);
+    }
+  }
+  if (!romProblems.length) {
+    const entries = listEntries(file);
+    const sizeOf = (p) => (entries.includes(p) ? entrySize(file, p, PACK_ROM_LIMITS.bytes) : undefined);
+    for (const why of packRomFileProblems(parsePackRoms(manifest.roms), sizeOf)) {
+      errors.push(`${at}: the archive's ${why}`);
     }
   }
   const stem = manifest.halves && typeof manifest.halves === "object" ? manifest.halves.native : undefined;

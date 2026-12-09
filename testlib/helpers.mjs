@@ -17,14 +17,16 @@ export function scratch(t) {
   return dir;
 }
 
-// Zips `manifest` as pack.json plus empty files at each of `files` (paths inside the archive); returns the path.
+// Zips `manifest` as pack.json plus a file at each of `files`: a path (an empty file) or a
+// [path, contents] pair; returns the archive's path.
 export function makeArchive(dir, name, manifest, files = []) {
   const src = join(dir, `${name}-src`);
   mkdirSync(src, { recursive: true });
   writeFileSync(join(src, "pack.json"), JSON.stringify(manifest));
   for (const f of files) {
-    mkdirSync(dirname(join(src, f)), { recursive: true });
-    writeFileSync(join(src, f), "");
+    const [path, contents] = Array.isArray(f) ? f : [f, ""];
+    mkdirSync(dirname(join(src, path)), { recursive: true });
+    writeFileSync(join(src, path), contents);
   }
   const out = join(dir, `${name}.rppack`);
   execFileSync("zip", ["-q", "-X", "-r", out, "."], { cwd: src });

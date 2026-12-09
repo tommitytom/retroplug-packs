@@ -24,6 +24,16 @@ export function readPackJson(file) {
   return JSON.parse(text);
 }
 
+// The size of one archive entry, read through a buffer of limit + 1 bytes: an entry past it answers limit + 1.
+export function entrySize(file, path, limit) {
+  try {
+    return execFileSync("unzip", ["-p", file, path], { maxBuffer: limit + 1 }).length;
+  } catch (e) {
+    if (e && (e.code === "ENOBUFS" || e.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")) return limit + 1;
+    throw e;
+  }
+}
+
 export function listEntries(file) {
   return execFileSync("unzip", ["-Z1", file], { maxBuffer: 16 * 1024 * 1024 })
     .toString("utf8")

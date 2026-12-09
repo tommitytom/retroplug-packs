@@ -1,5 +1,6 @@
 // The index fields an archive's pack.json implies, shared by check.mjs and fields.mjs.
 
+import { packRomsProblems, parsePackRoms, romLicencesOf } from "./packRoms.mjs";
 import { romRulesProblems } from "./romRules.mjs";
 
 // An absent member reads as empty; a present one is taken as written (romRulesProblemsOf says whether it is good).
@@ -16,6 +17,8 @@ export function fieldsOf(manifest) {
     out.requires = { platforms: list(requires.platforms), packs: list(requires.packs) };
   }
   if (list(manifest.romRules).length !== 0) out.romRules = manifest.romRules;
+  const roms = romLicencesOf(parsePackRoms(manifest.roms));
+  if (roms.length !== 0) out.roms = roms;
   return out;
 }
 
@@ -25,4 +28,9 @@ export function romRulesProblemsOf(manifest) {
   if (manifest.romRules === undefined) return [];
   const platforms = obj(manifest.provides).platforms;
   return romRulesProblems(manifest.romRules, Array.isArray(platforms) ? platforms : []);
+}
+
+// The problems of the pack.json's roms, when it has any; each begins "roms".
+export function packRomsProblemsOf(manifest) {
+  return manifest.roms === undefined ? [] : packRomsProblems(manifest.roms);
 }

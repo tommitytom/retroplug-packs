@@ -33,7 +33,7 @@ pack carries no library, so, as above, it lists the same archive under all four 
 
 ### Provides, requires and ROM rules
 
-A version may also carry three optional fields, each equal to the same member of the archive's `pack.json` (absent
+A version may also carry four optional fields, each equal to the same member of the archive's `pack.json` (absent
 means empty), so a client can plan an install without downloading the archive:
 
 Inside `provides` and `requires` every member is optional too (absent reads as empty); an id appears at most once in
@@ -45,17 +45,23 @@ a list, and an unknown key is refused.
 - `romRules`: the rules saying which ROM files are the pack's (at most 32; the grammar is RetroPlug's
   `packages/retroplug/src/packs/resolve/romRules.ts`, copied in `tools/lib/romRules.mjs`). A rule with a `platform`
   must name one of the version's own `provides.platforms`.
+- `roms`: `[{ "name": "...", "license": "..." }]`, at most 32, the ROMs the pack carries, so a client can show their
+  licences before anything downloads. Equal to the archive's `pack.json` `roms` (a list of `{ file, name, license,
+  licenseFile }`) projected to `name` and `license`; `tools/fields.mjs` prints it. The grammar is RetroPlug's
+  `packages/retroplug/src/packs/packRoms.ts`, copied in `tools/lib/packRoms.mjs`.
 
-The check also refuses an archive whose `pack.json` has a malformed `romRules` (it is never read as empty). It refuses a
-new version whose three fields differ from its archive's `pack.json` (`provides.platforms`,
-`requires.platforms`, `requires.packs` and `romRules`, exact, order kept). Produce them with
-`node tools/fields.mjs <archive.rppack>`, which prints the non-empty ones as JSON to paste into the version:
+The check also refuses an archive whose `pack.json` has a malformed `romRules` or `roms` (never read as empty). For
+`roms` it also refuses a listed file the archive does not hold, an empty one or one over 4 MiB (4194304 bytes), and a
+licence file it does not hold. It refuses a new version whose four fields differ from its archive's `pack.json`
+(`provides.platforms`, `requires.platforms`, `requires.packs`, `romRules` and `roms`, exact, order kept).
+Produce them with `node tools/fields.mjs <archive.rppack>`, which prints the non-empty ones as JSON to paste into the version:
 
 ```json
 { "version": "1.0.0", "apiLevel": 4,
   "provides": { "platforms": ["nes"] },
   "requires": { "platforms": [], "packs": ["other-pack"] },
   "romRules": [{ "platform": "nes", "extensions": [".nes"], "bytes": [{ "at": 0, "hex": "4e45531a" }] }],
+  "roms": [{ "name": "My cart", "license": "MIT" }],
   "archives": { "linux-x64": { "url": "<the release asset URL>", "sha256": "<64 lowercase hex>", "size": 1234 } } }
 ```
 
