@@ -154,3 +154,17 @@ test("a console rule naming a platform its own provides.platforms lacks is refus
   const other = refused((e) => Object.assign(e.versions[0], { provides: { platforms: ["snes"] }, romRules: [rule] }));
   assert.equal(other.length, 1);
 });
+
+test("a version's roms: good ones pass; an unknown key, a long name and a non-array are refused with their text", () => {
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { roms: [{ name: "A", license: "MIT" }] })), []);
+  assert.deepEqual(refused((e) => Object.assign(e.versions[0], { roms: [] })), []);
+  const cases = [
+    [{ roms: [{ name: "A", license: "MIT", size: 3 }] }, "versions[0].roms[0].size: unknown key"],
+    [{ roms: [{ name: "n".repeat(65), license: "MIT" }] },
+      "versions[0].roms[0].name: must be 1 to 64 printable ASCII characters"],
+    [{ roms: {} }, "versions[0].roms: must be an array"],
+  ];
+  for (const [over, text] of cases) {
+    assert.deepEqual(refused((e) => Object.assign(e.versions[0], over)), [text], JSON.stringify(over));
+  }
+});

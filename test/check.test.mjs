@@ -270,3 +270,77 @@ test("fields.mjs prints the non-empty fields of an archive's pack.json, and {} f
   assert.equal(r.status, 1);
   assert.match(r.stderr, /pack\.json romRules: must be an array/);
 });
+
+const ROMS = () => [
+  { file: "roms/a.nes", name: "A", license: "MIT", licenseFile: "roms/LICENSE" },
+  { file: "roms/b.nes", name: "B (battery)", license: "CC BY 4.0", licenseFile: "LICENSE" },
+];
+const ROM_FILES = () => [["roms/a.nes", "AAAA"], ["roms/b.nes", "BBBB"], ["roms/LICENSE", "MIT text"], ["LICENSE", "x"]];
+const PROJECTED = () => [{ name: "A", license: "MIT" }, { name: "B (battery)", license: "CC BY 4.0" }];
+
+async function withRoms(t, { roms = ROMS(), files = ROM_FILES(), entryRoms = PROJECTED() } = {}) {
+  const s = await setup(t, { archiveManifest: manifest({ roms }), files });
+  if (entryRoms !== null) s.entry.versions[0].roms = entryRoms;
+  return s;
+}
+
+test("a version with ROMs whose archive carries them passes", async (t) => {
+  assert.deepEqual(await run(t, null, [(await withRoms(t)).entry]), []);
+});
+
+test("an archive missing a listed ROM or a licence file fails", async (t) => {
+  let errs = await run(t, null, [(await withRoms(t, { files: ROM_FILES().filter((f) => f[0] !== "roms/b.nes") })).entry]);
+  assert.ok(errs.some((e) => /the archive's roms\[1\]\.file: roms\/b\.nes is not in the pack/.test(e)), errs.join("\n"));
+  errs = await run(t, null, [(await withRoms(t, { files: ROM_FILES().filter((f) => f[0] !== "LICENSE") })).entry]);
+  assert.ok(errs.some((e) => /the archive's roms\[1\]\.licenseFile: LICENSE is not in the pack/.test(e)), errs.join("\n"));
+});
+
+test("an empty ROM fails", async (t) => {
+  const files = ROM_FILES();
+  files[0][1] = "";
+  const errs = await run(t, null, [(await withRoms(t, { files })).entry]);
+  assert.ok(errs.some((e) => /the archive's roms\[0\]\.file: roms\/a\.nes is empty/.test(e)), errs.join("\n"));
+});
+
+test("a ROM of 4194304 bytes passes; one of 4194305 and one of 5 MiB fail as over the limit", async (t) => {
+  const sized = (n) => ROM_FILES().map((f) => (f[0] === "roms/a.nes" ? [f[0], Buffer.alloc(n, 1)] : f));
+  assert.deepEqual(await run(t, null, [(await withRoms(t, { files: sized(4194304) })).entry]), []);
+  for (const n of [4194305, 5 * 1024 * 1024]) {
+    const errs = await run(t, null, [(await withRoms(t, { files: sized(n) })).entry]);
+    assert.ok(errs.some((e) => /the archive's roms\[0\]\.file: roms\/a\.nes is 4194305 bytes, over the limit of 4194304/.test(e)),
+      errs.join("\n"));
+  }
+});
+
+test("a ROM file outside roms/ in the archive's pack.json fails with the grammar's text", async (t) => {
+  const roms = ROMS();
+  roms[0].file = "roms/../x";
+  const errs = await run(t, null, [(await withRoms(t, { roms })).entry]);
+  assert.ok(errs.some((e) => /the archive's pack\.json roms\[0\]\.file: must be roms\//.test(e)), errs.join("\n"));
+});
+
+test("the index's roms differing from the archive's fails, and so does omitting them", async (t) => {
+  const renamed = PROJECTED();
+  renamed[0].name = "Other";
+  let errs = await run(t, null, [(await withRoms(t, { entryRoms: renamed })).entry]);
+  assert.ok(errs.some((e) => /archives\.linux-x64: roms differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+  errs = await run(t, null, [(await withRoms(t, { entryRoms: null })).entry]);
+  assert.ok(errs.some((e) => /archives\.linux-x64: roms differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+  const extra = await setup(t);
+  extra.entry.versions[0].roms = PROJECTED();
+  errs = await run(t, null, [extra.entry]);
+  assert.ok(errs.some((e) => /: roms differ from the archive's pack\.json/.test(e)), errs.join("\n"));
+});
+
+test("fields.mjs prints an archive's roms as name and licence, and refuses a bad list", (t) => {
+  const dir = scratch(t);
+  const run1 = (file) => spawnSync(process.execPath, [join(ROOT, "tools/fields.mjs"), file], { cwd: ROOT, encoding: "utf8" });
+  const good = run1(makeArchive(dir, "roms", manifest({ roms: ROMS() }), ROM_FILES()));
+  assert.equal(good.status, 0);
+  assert.equal(good.stdout, JSON.stringify({ roms: PROJECTED() }, null, 2) + "\n");
+  const bad = run1(makeArchive(dir, "badroms", manifest({ roms: {} })));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /pack\.json roms: must be an array/);
+  const onlyBad = makeArchive(dir, "onlybad", manifest({ roms: [{ file: "x" }] }));
+  assert.equal(run1(onlyBad).status, 1);
+});

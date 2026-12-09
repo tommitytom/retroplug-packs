@@ -10,7 +10,9 @@
 - The ROM rule grammar (`tools/lib/romRules.mjs`) is also RetroPlug's
   `packages/retroplug/src/packs/resolve/romRules.ts`, held to one case file in both repos
   (`test/fixtures/rom-rules-cases.json` here, `tools/fixtures/rom-rules/cases.json` there, byte copies). Change them
-  together.
+  together. So is the pack ROMs grammar (`tools/lib/packRoms.mjs`, RetroPlug's
+  `packages/retroplug/src/packs/packRoms.ts`): `test/fixtures/pack-roms-cases.json` here,
+  `tools/fixtures/pack-roms/cases.json` there.
 - A published version and a pack's `source` never change; the checks enforce it.
 - No em dash characters; wrap comments and docs at 120 columns.
 - Tests run with `npm test` (`node --test`, no path argument). Fixtures are built by the tests; no binaries are
