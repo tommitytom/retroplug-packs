@@ -1,0 +1,57 @@
+{
+  "id": "smsggdj",
+  "name": "smsggdj",
+  "description": "Master System and Game Gear music tracker by little-scale: its songs and battery in the Songs menu, and DAW transport sync",
+  "license": "MIT",
+  "source": "https://github.com/tommitytom/RetroPlug-smsggdj",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "apiLevel": 5,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.0/smsggdj-0.1.0.rppack",
+          "sha256": "7813a2af487d8f3c45f2fc3dcf1ade0200b55251dcfdb37cc75b877aa3c2c6e2",
+          "size": 32477
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.0/smsggdj-0.1.0.rppack",
+          "sha256": "7813a2af487d8f3c45f2fc3dcf1ade0200b55251dcfdb37cc75b877aa3c2c6e2",
+          "size": 32477
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.0/smsggdj-0.1.0.rppack",
+          "sha256": "7813a2af487d8f3c45f2fc3dcf1ade0200b55251dcfdb37cc75b877aa3c2c6e2",
+          "size": 32477
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.0/smsggdj-0.1.0.rppack",
+          "sha256": "7813a2af487d8f3c45f2fc3dcf1ade0200b55251dcfdb37cc75b877aa3c2c6e2",
+          "size": 32477
+        }
+      },
+      "requires": {
+        "platforms": [
+          "sms",
+          "gg"
+        ],
+        "packs": []
+      },
+      "romRules": [
+        {
+          "extensions": [
+            ".sms",
+            ".gg"
+          ],
+          "find": {
+            "text": "SMSGGDJ",
+            "within": [
+              0,
+              32768
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
