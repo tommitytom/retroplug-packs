@@ -105,3 +105,7 @@ build refuses to go backwards. Clients refuse an index whose sequence is below t
 - `node tools/fields.mjs <archive.rppack>`: the `provides`, `requires` and `romRules` of an archive's `pack.json`, as
   JSON for a version.
 - `npm test`
+
+## History
+
+The first publish was an empty index. Mesen 0.1.0 was added by pull request #1.
