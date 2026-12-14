@@ -1,0 +1,62 @@
+{
+  "id": "risa",
+  "name": "risa",
+  "description": "NES (MMC5) music tracker: its songs and battery in the Songs menu, its themes, fonts and DMC kits, DAW transport sync, and the risa-rom and n8-sync tools",
+  "license": "MIT",
+  "source": "https://github.com/tommitytom/RetroPlug-risa",
+  "versions": [
+    {
+      "version": "0.1.0",
+      "apiLevel": 5,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.0/risa-0.1.0.rppack",
+          "sha256": "bd8f44bbb5ee6e4fbe8a9d9b8bf97012804149bcc695b599a96d08c3b694cb64",
+          "size": 57031
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.0/risa-0.1.0.rppack",
+          "sha256": "bd8f44bbb5ee6e4fbe8a9d9b8bf97012804149bcc695b599a96d08c3b694cb64",
+          "size": 57031
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.0/risa-0.1.0.rppack",
+          "sha256": "bd8f44bbb5ee6e4fbe8a9d9b8bf97012804149bcc695b599a96d08c3b694cb64",
+          "size": 57031
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.0/risa-0.1.0.rppack",
+          "sha256": "bd8f44bbb5ee6e4fbe8a9d9b8bf97012804149bcc695b599a96d08c3b694cb64",
+          "size": 57031
+        }
+      },
+      "requires": {
+        "platforms": [
+          "nes"
+        ],
+        "packs": []
+      },
+      "romRules": [
+        {
+          "extensions": [
+            ".nes"
+          ],
+          "bytes": [
+            {
+              "at": 0,
+              "hex": "4e45531a"
+            },
+            {
+              "at": 6,
+              "hex": "5308"
+            },
+            {
+              "at": 10,
+              "hex": "a0"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
