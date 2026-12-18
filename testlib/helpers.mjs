@@ -122,3 +122,22 @@ export const goodEntry = () => ({
     },
   ],
 });
+
+// A version of pack `id` for the packs-ci tests: API level 6 unless `extra` says otherwise, and one archive per
+// platform named, a release asset of https://github.com/o/<id>.
+export function packVersion(id, version, extra = {}, platforms = ["linux-x64"]) {
+  const archives = {};
+  for (const p of platforms) {
+    archives[p] = {
+      url: `https://github.com/o/${id}/releases/download/v${version}/${id}-${version}.rppack`,
+      sha256: "a".repeat(64),
+      size: 10,
+    };
+  }
+  return { version, apiLevel: 6, archives, ...extra };
+}
+
+// An entry of pack `id` whose source is https://github.com/o/<id>, holding `versions`.
+export function packEntry(id, ...versions) {
+  return { id, name: id, description: "a fixture", license: "MIT", source: `https://github.com/o/${id}`, versions };
+}

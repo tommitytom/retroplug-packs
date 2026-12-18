@@ -19,3 +19,11 @@
   committed.
 - A pull request touching `tools/`, `testlib/`, `package.json` or `.github/` is a code review: the check runs its own
   code. `INDEX_SIGNING_KEY` is an environment secret of `github-pages`, not a repository secret.
+- packs-ci (`.github/workflows/packs-ci.yml`, `packs-ci-entry.yml`, `tools/packs-ci.mjs`) builds every entry's
+  `source` against a RetroPlug SDK. Its order and hand-off come from the entries' `provides` and `requires`, never a
+  list of ids, and the live job's versions from the live index, never pinned tags. README's packs-ci section says what
+  a pack repo keeps for it.
+- The token packs-ci reads RetroPlug's artifacts with (`RETROPLUG_SDK_TOKEN`, else the run's own) is set on its
+  download steps alone, never job-wide (a pack's own scripts run without it), and is never echoed.
+- `feature/modularize` is packs-ci's default RetroPlug branch (the input's default and its fallback, both in
+  `packs-ci.yml`) until RetroPlug's active line is `main` again.
