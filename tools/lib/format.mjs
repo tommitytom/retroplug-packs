@@ -38,7 +38,8 @@ export function isPackVersion(v) {
 const SOURCE_RE = /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
-function sourceParts(source) {
+// { owner, repo } of a https://github.com/<owner>/<repo> source, or null.
+export function sourceParts(source) {
   const m = typeof source === "string" ? SOURCE_RE.exec(source) : null;
   if (!m || m[2] === "." || m[2] === "..") return null;
   return { owner: m[1], repo: m[2] };
