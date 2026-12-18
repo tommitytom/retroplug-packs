@@ -1,0 +1,147 @@
+# One index entry, for packs-ci.yml, which calls this once per entry and level: the entry's source (its default
+# branch, or the ref source_refs named), the chosen RetroPlug commit's linux-x64 SDK, each pack it needs handed over as
+# the version folder RETROPLUG_<ID>_PACK names (built by the level before, in this run), then the pack's own
+# tools/fetch-sdk.sh and tools/ci.sh with every golden held exact. linux-x64 alone: it is the target the goldens are
+# exact on, and each pack's own CI covers the other platforms. The .rppack it builds is kept as packs-ci-<id> for the
+# next level.
+#
+# The token that reads RetroPlug's artifacts is set on the download step alone: the pack's own scripts never see it.
+name: packs-ci-entry
+
+on:
+  workflow_call:
+    inputs:
+      id:
+        type: string
+        required: true
+      repo:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: false
+        default: ""
+      handoff:
+        type: string
+        required: true
+      sdk_run:
+        type: string
+        required: true
+      sdk_commit:
+        type: string
+        required: true
+    secrets:
+      RETROPLUG_SDK_TOKEN:
+        required: false
+
+jobs:
+  pack:
+    name: ${{ inputs.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      RETROPLUG_REPO: tommitytom/RetroPlug
+      PACK_ID: ${{ inputs.id }}
+      PACK_REPO: ${{ inputs.repo }}
+      HANDOFF: ${{ inputs.handoff }}
+      SDK_RUN: ${{ inputs.sdk_run }}
+      SDK_COMMIT: ${{ inputs.sdk_commit }}
+    steps:
+      # An empty ref is the repository's default branch.
+      - name: Check out the entry's source
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.ref }}
+          path: pack
+          persist-credentials: false
+
+      - name: Install build tools (and the CLI's libasound, libffi)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends cmake ninja-build libasound2t64 libffi8
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Check the source is the entry's pack and keeps packs-ci's scripts
+        run: |
+          got="$(node -p 'require(require("path").resolve("pack/pack.json")).id')"
+          if [ "$got" != "$PACK_ID" ]; then
+            echo "::error::$PACK_REPO's pack.json names id $got, not $PACK_ID"
+            exit 1
+          fi
+          for script in tools/fetch-sdk.sh tools/ci.sh; do
+            if [ ! -f "pack/$script" ]; then
+              echo "::error::$PACK_REPO has no $script, which packs-ci runs (README's packs-ci section)"
+              exit 1
+            fi
+          done
+          echo "$PACK_ID: $PACK_REPO at $(git -C pack rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the SDK of the chosen build.yml run
+        env:
+          GH_TOKEN: ${{ secrets.RETROPLUG_SDK_TOKEN || github.token }}
+        run: gh run download "$SDK_RUN" -R "$RETROPLUG_REPO" -n retroplug-sdk-linux-x64 -D "$RUNNER_TEMP/sdk-archive"
+
+      - name: Download the packs the level before built
+        if: inputs.handoff != '[]'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: packs-ci-*
+          path: ${{ runner.temp }}/provided-archives
+
+      # Each archive unpacked as the version folder --pack takes, <tmp>/provided/<id>/<version>, and named by the
+      # variable the pack's tools/ci.sh reads (RETROPLUG_MESEN_PACK for Mesen).
+      - name: Hand them over as the version folders RETROPLUG_<ID>_PACK names
+        if: inputs.handoff != '[]'
+        run: |
+          while read -r id var; do
+            set -- "$RUNNER_TEMP/provided-archives/packs-ci-$id"/*.rppack
+            if [ "$#" != 1 ] || [ ! -f "$1" ]; then
+              echo "::error::no single built $id pack was handed over (packs-ci-$id from the level before)"
+              exit 1
+            fi
+            unpacked="$RUNNER_TEMP/provided/$id-unpacked"
+            mkdir -p "$unpacked"
+            (cd "$unpacked" && cmake -E tar xf "$1")
+            version="$(jq -r .version "$unpacked/pack.json")"
+            mkdir -p "$RUNNER_TEMP/provided/$id"
+            mv "$unpacked" "$RUNNER_TEMP/provided/$id/$version"
+            echo "$var=$RUNNER_TEMP/provided/$id/$version" >> "$GITHUB_ENV"
+            echo "$var: $id $version" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.[] | "\(.id) \(.env)"' <<<"$HANDOFF")
+
+      - name: Build and test the pack with its own scripts, every golden held exact
+        env:
+          RETROPLUG_SDK_ARCHIVE: ${{ runner.temp }}/sdk-archive/retroplug-sdk-linux-x64.tar.gz
+          # The goldens are exact bytes on linux-x64-gnu13, this runner's target. Each variable only turns a check that
+          # is skipped off the target into a failure, so all three for every pack is what RetroPlug's downstream jobs
+          # set (Mesen's one, smsggdj's two, risa's three): no pack reads one it was not given there. With
+          # RP_PARITY_REQUIRE_TARGET a pack's tools/ci.sh may also refuse a compiler other than the SDK's.
+          RP_PARITY_REQUIRE_TARGET: "1"
+          RP_RENDER_GOLDEN_REQUIRE_TARGET: "1"
+          RP_KIT_GOLDEN_REQUIRE_TARGET: "1"
+        run: |
+          pack/tools/fetch-sdk.sh "$RUNNER_TEMP/retroplug-sdk" linux-x64
+          got="$(jq -r .commit "$RUNNER_TEMP/retroplug-sdk/retroplug-sdk.json")"
+          if [ "$got" != "$SDK_COMMIT" ]; then
+            echo "::error::the SDK names RetroPlug $got, and the plan chose $SDK_COMMIT"
+            exit 1
+          fi
+          pack/tools/ci.sh "$RUNNER_TEMP/retroplug-sdk" "$RUNNER_TEMP/build"
+
+      - name: Keep the built pack for the next level
+        uses: actions/upload-artifact@v7
+        with:
+          name: packs-ci-${{ inputs.id }}
+          path: ${{ runner.temp }}/build/packs/*.rppack
+          if-no-files-found: error
+          retention-days: 1

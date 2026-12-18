@@ -1,0 +1,360 @@
+# packs-ci: every pack the index lists, built and tested by its own repo's scripts against a RetroPlug SDK, and the
+# live index installed and run the way a user would. RetroPlug's own CI builds no real pack: this is where a RetroPlug
+# change that breaks one, or an entry whose source no longer builds, shows up. README's packs-ci section is the full
+# account, and the contract a pack repo keeps for it.
+#
+# plan: the RetroPlug commit (retroplug_commit, else the newest green push or workflow_dispatch build.yml run on
+# retroplug_branch) whose run still holds its SDK artifacts, and the entries in levels (tools/packs-ci.mjs plan): an
+# entry needs each entry whose newest version provides a platform its newest version requires, or that it requires by
+# id. level-0 and level-1: each entry through packs-ci-entry.yml, the packs it needs being the ones the level before
+# built in this run. live: the published index, on every pack platform.
+#
+# The schedule and workflow_dispatch only work once this file is on the default branch; the push trigger on packs-ci's
+# own files runs it on the branch that changes them.
+name: packs-ci
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      retroplug_commit:
+        description: The RetroPlug commit (a hash) whose build.yml SDK to use; empty for the branch's newest green one
+        default: ""
+      retroplug_branch:
+        description: The RetroPlug branch whose newest green commit is used when no commit is named
+        default: feature/modularize
+      source_refs:
+        description: Refs to build instead of a source's default branch, as <id>=<ref> items (risa=rerecord-x)
+        default: ""
+  pull_request:
+    paths:
+      - "packs/**"
+      - ".github/workflows/packs-ci.yml"
+      - ".github/workflows/packs-ci-entry.yml"
+      - "tools/packs-ci.mjs"
+      - "tools/lib/packsCi.mjs"
+  push:
+    paths:
+      - ".github/workflows/packs-ci.yml"
+      - ".github/workflows/packs-ci-entry.yml"
+      - "tools/packs-ci.mjs"
+      - "tools/lib/packsCi.mjs"
+
+concurrency:
+  group: packs-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RETROPLUG_REPO: tommitytom/RetroPlug
+  LIVE_INDEX: https://tommitytom.github.io/retroplug-packs/index.json
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      sdk_run: ${{ steps.sdk.outputs.sdk_run }}
+      sdk_commit: ${{ steps.sdk.outputs.sdk_commit }}
+      level0: ${{ steps.plan.outputs.level0 }}
+      level1: ${{ steps.plan.outputs.level1 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Plan the entries' levels and hand-offs
+        id: plan
+        env:
+          SOURCE_REFS: ${{ inputs.source_refs }}
+        run: node tools/packs-ci.mjs plan --packs packs --refs="$SOURCE_REFS" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Choose the RetroPlug commit and the build.yml run that holds its SDK
+        id: sdk
+        env:
+          GH_TOKEN: ${{ secrets.RETROPLUG_SDK_TOKEN || github.token }}
+          COMMIT_INPUT: ${{ inputs.retroplug_commit }}
+          RETROPLUG_BRANCH: ${{ inputs.retroplug_branch || 'feature/modularize' }}
+        run: |
+          name=retroplug-sdk-linux-x64
+          runs="repos/$RETROPLUG_REPO/actions/workflows/build.yml/runs"
+          if [ -n "$COMMIT_INPUT" ]; then
+            if ! [[ "$COMMIT_INPUT" =~ ^[0-9a-f]{7,40}$ ]]; then
+              echo "::error::retroplug_commit must be a commit hash (7 to 40 lowercase hex digits)"
+              exit 1
+            fi
+            sha="$(gh api "repos/$RETROPLUG_REPO/commits/$COMMIT_INPUT" --jq .sha)"
+            query="$runs?head_sha=$sha&status=success&per_page=50"
+            where="for $sha"
+          else
+            if ! [[ "$RETROPLUG_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+              echo "::error::retroplug_branch is not a branch name"
+              exit 1
+            fi
+            query="$runs?branch=$RETROPLUG_BRANCH&status=success&per_page=50"
+            where="on $RETROPLUG_BRANCH"
+          fi
+          # Newest first. A pull_request run of build.yml builds the merge with its base, not the commit itself, so
+          # only push and workflow_dispatch runs count; the first whose SDK artifact has not expired (90 days) wins.
+          run=""
+          for candidate in $(gh api "$query" --jq '.workflow_runs[] | select(.event != "pull_request") | .id'); do
+            live="$(gh api "repos/$RETROPLUG_REPO/actions/runs/$candidate/artifacts?name=$name" \
+              --jq '[.artifacts[] | select(.expired == false)] | length')"
+            if [ "$live" != 0 ]; then run="$candidate"; break; fi
+          done
+          if [ -z "$run" ]; then
+            echo "::error::no green push or workflow_dispatch build.yml run $where still holds $name"
+            exit 1
+          fi
+          commit="$(gh api "repos/$RETROPLUG_REPO/actions/runs/$run" --jq .head_sha)"
+          echo "sdk_run=$run" >> "$GITHUB_OUTPUT"
+          echo "sdk_commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "RetroPlug $commit, build.yml run $run ($where)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The entries that need no other: Mesen today.
+  level-0:
+    name: level 0 (${{ matrix.id }})
+    needs: plan
+    if: needs.plan.outputs.level0 != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.level0) }}
+    uses: ./.github/workflows/packs-ci-entry.yml
+    with:
+      id: ${{ matrix.id }}
+      repo: ${{ matrix.repo }}
+      ref: ${{ matrix.ref }}
+      handoff: ${{ matrix.handoff }}
+      sdk_run: ${{ needs.plan.outputs.sdk_run }}
+      sdk_commit: ${{ needs.plan.outputs.sdk_commit }}
+    secrets:
+      RETROPLUG_SDK_TOKEN: ${{ secrets.RETROPLUG_SDK_TOKEN }}
+
+  # The entries riding a level-0 pack: smsggdj and risa today, handed the Mesen level-0 built. A failed level-0 leg
+  # skips this level rather than failing it: the run is red either way, but the results that rode it are missing.
+  level-1:
+    name: level 1 (${{ matrix.id }})
+    needs: [plan, level-0]
+    if: needs.plan.outputs.level1 != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.level1) }}
+    uses: ./.github/workflows/packs-ci-entry.yml
+    with:
+      id: ${{ matrix.id }}
+      repo: ${{ matrix.repo }}
+      ref: ${{ matrix.ref }}
+      handoff: ${{ matrix.handoff }}
+      sdk_run: ${{ needs.plan.outputs.sdk_run }}
+      sdk_commit: ${{ needs.plan.outputs.sdk_commit }}
+    secrets:
+      RETROPLUG_SDK_TOKEN: ${{ secrets.RETROPLUG_SDK_TOKEN }}
+
+  # The live proof of the index, moved from RetroPlug's pack-index-live.yml: the chosen run's CLI resolves an smsggdj
+  # ROM to its set in the published index, installs it (Mesen comes with it), plays NES on the installed Mesen and runs
+  # the cart's roles test on the installed pair; then, in a second fresh home, it resolves a risa ROM header to risa's
+  # set, installs it and runs risa's roles test there.
+  #
+  # The steps are what a user does: fresh pack roots, no index or key override (the built-in index URL and key),
+  # `pack for-rom` on the cart's ROM, then `pack install <cart> --yes` (which also probes GitHub's release redirect
+  # through txiki's fetch on each platform), then Mesen's app-play-nes CLI test and each cart's roles test, run against
+  # the INSTALLED packs alone (no --pack, no bundled packs). Each repo is checked out at the release tag of the version
+  # a client at the SDK's API level installs from the live index (tools/packs-ci.mjs live), so a RetroPlug API level no
+  # published Mesen matches fails this job until Mesen republishes at it, and that failure is the reminder, not noise.
+  # No risa ROM can be published, so risa's for-rom reads a 16-byte iNES header the job writes (a PAL release's header;
+  # the rule reads bytes 0 to 3, 6, 7 and 10 alone); risa's set gets a home of its own because once Mesen is installed
+  # (smsggdj's set brings it) a cart's set no longer lists it. No pull request runs it: its entries are not live yet.
+  live:
+    name: live (${{ matrix.platform }})
+    needs: plan
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: windows-x64, os: windows-2025-vs2026 }
+          - { platform: macos-universal, os: macos-15 }
+          - { platform: linux-x64, os: ubuntu-24.04 }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      SDK_RUN: ${{ needs.plan.outputs.sdk_run }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install the CLI's run-time libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends libasound2t64 libffi8
+
+      - name: Download the SDK of the chosen build.yml run
+        env:
+          GH_TOKEN: ${{ secrets.RETROPLUG_SDK_TOKEN || github.token }}
+        run: |
+          name="retroplug-sdk-$PLATFORM"
+          mkdir -p "$RUNNER_TEMP/sdk-download" "$RUNNER_TEMP/sdk"
+          gh run download "$SDK_RUN" -R "$RETROPLUG_REPO" -n "$name" -D "$RUNNER_TEMP/sdk-download"
+          # Both the archive and the target by relative names from their common parent: GNU tar reads a Windows drive
+          # letter (D:...) as a remote host, in -f's argument and in -C's.
+          (cd "$RUNNER_TEMP" && tar -xzf "sdk-download/$name.tar.gz" -C sdk --strip-components=1)
+          cat "$RUNNER_TEMP/sdk/retroplug-sdk.json"
+
+      - name: The versions a client at the SDK's API level installs, from the live index
+        run: |
+          (cd "$RUNNER_TEMP" && curl -fsSL --retry 3 -o live-index.json "$LIVE_INDEX")
+          sdk_json="$RUNNER_TEMP/sdk/retroplug-sdk.json"
+          api="$(node -p 'require(require("path").resolve(process.argv[1])).apiLevel' "$sdk_json")"
+          node tools/packs-ci.mjs live --index "$RUNNER_TEMP/live-index.json" --api-level "$api" \
+            --platform "$PLATFORM" mesen smsggdj risa | tee -a "$GITHUB_ENV"
+
+      - name: Check out Mesen at its release tag
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.MESEN_REPO }}
+          ref: ${{ env.MESEN_TAG }}
+          path: mesen
+          persist-credentials: false
+
+      - name: Check out smsggdj at its release tag
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.SMSGGDJ_REPO }}
+          ref: ${{ env.SMSGGDJ_TAG }}
+          path: smsggdj
+          persist-credentials: false
+
+      - name: Check out risa at its release tag
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.RISA_REPO }}
+          ref: ${{ env.RISA_TAG }}
+          path: risa
+          persist-credentials: false
+
+      - name: Search, resolve and install the smsggdj set from the live index
+        run: |
+          exe=""
+          if [ "$PLATFORM" = windows-x64 ]; then exe=".exe"; fi
+          cli="$RUNNER_TEMP/sdk/bin/retroplug-cli$exe"
+          # Fresh roots; no RETROPLUG_PACK_INDEX or RETROPLUG_PACK_INDEX_KEY (the built-in ones), no bundled packs.
+          home="$RUNNER_TEMP/live-home"
+          rm -rf "$home"
+          mkdir -p "$home"
+          {
+            echo "RETROPLUG_PACKS_DIR=$home/packs"
+            echo "RETROPLUG_PACKS_CACHE_DIR=$home/packs-cache"
+            echo "RETROPLUG_USER_CONFIG_DIR=$home/config"
+            echo "RETROPLUG_NO_BUNDLED_PACKS=1"
+          } >> "$GITHUB_ENV"
+          export RETROPLUG_PACKS_DIR="$home/packs" RETROPLUG_PACKS_CACHE_DIR="$home/packs-cache"
+          export RETROPLUG_USER_CONFIG_DIR="$home/config" RETROPLUG_NO_BUNDLED_PACKS=1
+          "$cli" pack search mesen | tee "$home/search.txt"
+          grep -qi mesen "$home/search.txt"
+          # The index's ROM rules name Mesen for a .nes before it is installed; for-rom exits 0 with or without a
+          # match, so the grep is the proof.
+          "$cli" pack for-rom mesen/test/roms/bliptoaster.nes | tee "$home/for-rom.txt"
+          grep -q "mesen opens .* as nes" "$home/for-rom.txt"
+          # The cart's ROM before anything is installed: the cart's rule names smsggdj, with Mesen in its set (once
+          # Mesen is installed, sms is provided and no set prints).
+          "$cli" pack for-rom smsggdj/test/roms/smsggdj_v0_45.sms | tee "$home/for-rom-sms.txt"
+          # The cart's own block alone, from its head to its install line: Mesen's console block ("mesen opens ... as
+          # sms") lists Mesen too, so a grep over the whole output would not prove the cart's set holds it.
+          awk '/^smsggdj matches .* as its cart$/ { f = 1 } f { print } f && /^  install: / { exit }' \
+            "$home/for-rom-sms.txt" > "$home/cart-block.txt"
+          grep -q "smsggdj matches .* as its cart" "$home/cart-block.txt"
+          grep -Eq "^  mesen $MESEN_VERSION " "$home/cart-block.txt"
+          grep -Eq "^  smsggdj $SMSGGDJ_VERSION " "$home/cart-block.txt"
+          grep -qx "  install: retroplug-cli pack install smsggdj" "$home/cart-block.txt"
+          # A set install from CI takes --yes (a non-TTY stdin without it is refused).
+          "$cli" pack install smsggdj --yes | tee "$home/install.txt"
+          grep -q "installing smsggdj needs:" "$home/install.txt"
+          grep -q "mesen $MESEN_VERSION installed" "$home/install.txt"
+          grep -q "smsggdj $SMSGGDJ_VERSION installed" "$home/install.txt"
+          "$cli" pack list | tee "$home/list.txt"
+          grep -i mesen "$home/list.txt" | grep -qi loaded
+          grep -i smsggdj "$home/list.txt" | grep -qi loaded
+
+      - name: Play NES through the installed pack (Mesen's app-play-nes)
+        working-directory: mesen
+        run: |
+          exe=""
+          if [ "$PLATFORM" = windows-x64 ]; then exe=".exe"; fi
+          # No --pack and no RETROPLUG_PACK_PATH: the pack in play is the one the install put in RETROPLUG_PACKS_DIR.
+          "$RUNNER_TEMP/sdk/bin/retroplug-cli$exe" test test/cli app-play-nes.test \
+            --out "$RUNNER_TEMP/play-out" --fail-on-skip
+
+      - name: smsggdj's roles on the installed pair (the cart's own test)
+        working-directory: smsggdj
+        run: |
+          exe=""
+          if [ "$PLATFORM" = windows-x64 ]; then exe=".exe"; fi
+          # No --pack: smsggdj and Mesen are the ones the set install put in RETROPLUG_PACKS_DIR.
+          "$RUNNER_TEMP/sdk/bin/retroplug-cli$exe" test test/cli roles --out "$RUNNER_TEMP/roles-out" \
+            --fail-on-skip -- --roms test/roms
+
+      - name: Resolve and install the risa set from the live index, in a home of its own
+        run: |
+          exe=""
+          if [ "$PLATFORM" = windows-x64 ]; then exe=".exe"; fi
+          cli="$RUNNER_TEMP/sdk/bin/retroplug-cli$exe"
+          # A second fresh home: smsggdj's set installed Mesen in the first, and once Mesen is installed a cart's set
+          # no longer lists it.
+          home="$RUNNER_TEMP/live-home-risa"
+          rm -rf "$home"
+          mkdir -p "$home"
+          export RETROPLUG_PACKS_DIR="$home/packs" RETROPLUG_PACKS_CACHE_DIR="$home/packs-cache"
+          export RETROPLUG_USER_CONFIG_DIR="$home/config" RETROPLUG_NO_BUNDLED_PACKS=1
+          # No risa ROM can be published: a PAL release's 16-byte header (iNES 2.0, mapper 5 with its battery, 64 KB of
+          # PRG-NVRAM; the rule reads bytes 0 to 3, 6, 7 and 10 alone), written by a relative name every platform's
+          # CLI reads.
+          printf '\x4e\x45\x53\x1a\x20\x04\x53\x08\x00\x00\xa0\x00\x01\x00\x00\x00' > risa-header.nes
+          "$cli" pack for-rom risa-header.nes | tee "$home/for-rom-risa.txt"
+          # The cart's own block alone, from its head to its install line (Mesen's console block lists Mesen too).
+          awk '/^risa matches .* as its cart$/ { f = 1 } f { print } f && /^  install: / { exit }' \
+            "$home/for-rom-risa.txt" > "$home/cart-block.txt"
+          grep -q "risa matches .* as its cart" "$home/cart-block.txt"
+          grep -Eq "^  mesen $MESEN_VERSION " "$home/cart-block.txt"
+          grep -Eq "^  risa $RISA_VERSION " "$home/cart-block.txt"
+          grep -qx "  install: retroplug-cli pack install risa" "$home/cart-block.txt"
+          "$cli" pack install risa --yes | tee "$home/install.txt"
+          grep -q "installing risa needs:" "$home/install.txt"
+          grep -q "mesen $MESEN_VERSION installed" "$home/install.txt"
+          grep -q "risa $RISA_VERSION installed" "$home/install.txt"
+          "$cli" pack list | tee "$home/list.txt"
+          grep -i mesen "$home/list.txt" | grep -qi loaded
+          grep -i risa "$home/list.txt" | grep -qi loaded
+
+      - name: risa's roles on the installed pair (the cart's own test)
+        working-directory: risa
+        run: |
+          exe=""
+          if [ "$PLATFORM" = windows-x64 ]; then exe=".exe"; fi
+          home="$RUNNER_TEMP/live-home-risa"
+          # No --pack: risa and Mesen are the ones the set install put in risa's home (set here, over the first
+          # home's variables the smsggdj step exported for the job).
+          RETROPLUG_PACKS_DIR="$home/packs" RETROPLUG_PACKS_CACHE_DIR="$home/packs-cache" \
+            RETROPLUG_USER_CONFIG_DIR="$home/config" RETROPLUG_NO_BUNDLED_PACKS=1 \
+            "$RUNNER_TEMP/sdk/bin/retroplug-cli$exe" test test/cli roles --out "$RUNNER_TEMP/risa-roles-out" \
+            --fail-on-skip
