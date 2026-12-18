@@ -97,6 +97,9 @@ jobs:
         with:
           pattern: packs-ci-*
           path: ${{ runner.temp }}/provided-archives
+          # One folder whatever the count: with a single match the action extracts into path itself, with several
+          # into path/<artifact name>/, so the archives are merged and each is found by its <id>-<version> name.
+          merge-multiple: true
 
       # Each archive unpacked as the version folder --pack takes, <tmp>/provided/<id>/<version>, and named by the
       # variable the pack's tools/ci.sh reads (RETROPLUG_MESEN_PACK for Mesen).
@@ -104,7 +107,7 @@ jobs:
         if: inputs.handoff != '[]'
         run: |
           while read -r id var; do
-            set -- "$RUNNER_TEMP/provided-archives/packs-ci-$id"/*.rppack
+            set -- "$RUNNER_TEMP/provided-archives/$id"-[0-9]*.rppack
             if [ "$#" != 1 ] || [ ! -f "$1" ]; then
               echo "::error::no single built $id pack was handed over (packs-ci-$id from the level before)"
               exit 1
