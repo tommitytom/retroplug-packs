@@ -2,7 +2,9 @@
 // each one is handed, and the source_refs input.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { envPart, handoffEnv, newestVersion, parseRefs, planPacksCi, sourceRepo } from "../tools/lib/packsCi.mjs";
+import {
+  envPart, handoffEnv, liveChoice, newestVersion, parseRefs, planPacksCi, sourceRepo,
+} from "../tools/lib/packsCi.mjs";
 import { packEntry, packVersion } from "../testlib/helpers.mjs";
 
 // A console whose older version provides nothing, and two carts riding its platforms (cart-b also needs gb, which
@@ -99,4 +101,30 @@ test("source_refs sets an entry's ref, and naming an entry the index does not li
     [[item("console")], [item("cart-a", ["console"], "rerecord/api-7")]]);
   assert.throws(() => planPacksCi([consolePack()], { refs: new Map([["ghost", "main"]]) }),
     { message: "source_refs: the index lists no pack ghost" });
+});
+
+// A pack at two API levels, its older level-6 version alone carrying a windows-x64 archive.
+const twoLevels = () =>
+  packEntry("console",
+    packVersion("console", "0.1.0", {}, ["linux-x64", "windows-x64"]),
+    packVersion("console", "0.3.0", { apiLevel: 7 }),
+    packVersion("console", "0.2.0"));
+
+test("live: the newest version at the API level, and the release tag its archive's URL names", () => {
+  assert.deepEqual(liveChoice(twoLevels(), 6, "linux-x64"), { version: "0.2.0", tag: "v0.2.0" });
+  assert.deepEqual(liveChoice(twoLevels(), 7, "linux-x64"), { version: "0.3.0", tag: "v0.3.0" });
+  const e = twoLevels();
+  e.versions[2].archives["linux-x64"].url = "https://github.com/o/console/releases/download/console-r2/c.rppack";
+  assert.deepEqual(liveChoice(e, 6, "linux-x64"), { version: "0.2.0", tag: "console-r2" });
+});
+
+test("live: an older version at the level serves a platform the newer one has no archive for", () => {
+  assert.deepEqual(liveChoice(twoLevels(), 6, "windows-x64"), { version: "0.1.0", tag: "v0.1.0" });
+});
+
+test("live: no version at the level, or none with the platform's archive, is refused", () => {
+  assert.deepEqual(liveChoice(twoLevels(), 5, "linux-x64"),
+    { refused: "console has no version for API level 5 (the newest, 0.3.0, is level 7)" });
+  assert.deepEqual(liveChoice(twoLevels(), 6, "macos-universal"),
+    { refused: "console has no archive for macos-universal at API level 6" });
 });

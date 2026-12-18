@@ -127,3 +127,23 @@ export function planPacksCi(entries, { refs = new Map(), maxLevels = MAX_LEVELS 
   }
   return levels;
 }
+
+// The version of an entry a client at `apiLevel` on `platform` installs when no version is named (RetroPlug's
+// chooseVersion, packages/retroplug/src/packs/index/chooseVersion.ts): the newest at exactly that API level with an
+// archive for the platform, and the release tag that archive's URL names. { refused } when there is none.
+export function liveChoice(entry, apiLevel, platform) {
+  const sorted = [...entry.versions].sort((a, b) => compareVersions(b.version, a.version));
+  const fitting = sorted.filter((v) => v.apiLevel === apiLevel);
+  if (fitting.length === 0) {
+    const n = sorted[0];
+    const newest = `the newest, ${n.version}, is level ${n.apiLevel}`;
+    return { refused: `${entry.id} has no version for API level ${apiLevel} (${newest})` };
+  }
+  for (const v of fitting) {
+    if (Object.prototype.hasOwnProperty.call(v.archives, platform)) {
+      // A valid URL is https://github.com/<owner>/<repo>/releases/download/<tag>/<asset>.
+      return { version: v.version, tag: new URL(v.archives[platform].url).pathname.split("/")[5] };
+    }
+  }
+  return { refused: `${entry.id} has no archive for ${platform} at API level ${apiLevel}` };
+}
