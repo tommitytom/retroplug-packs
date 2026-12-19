@@ -110,6 +110,59 @@
           ]
         }
       ]
+    },
+    {
+      "version": "0.1.2",
+      "apiLevel": 7,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.2/risa-0.1.2.rppack",
+          "sha256": "7aea905437bab256f62d6252576db20779d9edbea2e134d9f1e47e016576bdce",
+          "size": 57032
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.2/risa-0.1.2.rppack",
+          "sha256": "7aea905437bab256f62d6252576db20779d9edbea2e134d9f1e47e016576bdce",
+          "size": 57032
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.2/risa-0.1.2.rppack",
+          "sha256": "7aea905437bab256f62d6252576db20779d9edbea2e134d9f1e47e016576bdce",
+          "size": 57032
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-risa/releases/download/v0.1.2/risa-0.1.2.rppack",
+          "sha256": "7aea905437bab256f62d6252576db20779d9edbea2e134d9f1e47e016576bdce",
+          "size": 57032
+        }
+      },
+      "requires": {
+        "platforms": [
+          "nes"
+        ],
+        "packs": []
+      },
+      "romRules": [
+        {
+          "extensions": [
+            ".nes"
+          ],
+          "bytes": [
+            {
+              "at": 0,
+              "hex": "4e45531a"
+            },
+            {
+              "at": 6,
+              "hex": "5308"
+            },
+            {
+              "at": 10,
+              "hex": "a0"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
