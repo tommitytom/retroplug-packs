@@ -100,6 +100,54 @@
           }
         }
       ]
+    },
+    {
+      "version": "0.1.2",
+      "apiLevel": 7,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.2/smsggdj-0.1.2.rppack",
+          "sha256": "833be8bb1a2bbdedc50c94bbcb1029e2f11eb068ac74de285d3a9a03c9855dbf",
+          "size": 32478
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.2/smsggdj-0.1.2.rppack",
+          "sha256": "833be8bb1a2bbdedc50c94bbcb1029e2f11eb068ac74de285d3a9a03c9855dbf",
+          "size": 32478
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.2/smsggdj-0.1.2.rppack",
+          "sha256": "833be8bb1a2bbdedc50c94bbcb1029e2f11eb068ac74de285d3a9a03c9855dbf",
+          "size": 32478
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-smsggdj/releases/download/v0.1.2/smsggdj-0.1.2.rppack",
+          "sha256": "833be8bb1a2bbdedc50c94bbcb1029e2f11eb068ac74de285d3a9a03c9855dbf",
+          "size": 32478
+        }
+      },
+      "requires": {
+        "platforms": [
+          "sms",
+          "gg"
+        ],
+        "packs": []
+      },
+      "romRules": [
+        {
+          "extensions": [
+            ".sms",
+            ".gg"
+          ],
+          "find": {
+            "text": "SMSGGDJ",
+            "within": [
+              0,
+              32768
+            ]
+          }
+        }
+      ]
     }
   ]
 }
