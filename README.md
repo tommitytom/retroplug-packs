@@ -28,7 +28,7 @@ with a letter. A version is `MAJOR.MINOR.PATCH` (at most nine digits a part, no 
 ```
 
 The platforms are `linux-x64`, `linux-arm64`, `macos-universal` and `windows-x64`. A native pack lists one archive
-per platform it has a library for (`native/<platform>/<halves.native><.so|.dylib|.dll>` in the archive). A TS-only
+per platform it has a library for (`native/<platform>/<parts.native><.so|.dylib|.dll>` in the archive). A TS-only
 pack carries no library, so, as above, it lists the same archive under all four platforms.
 
 ### Provides, requires and ROM rules

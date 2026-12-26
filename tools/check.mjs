@@ -80,7 +80,7 @@ async function checkArchive(entry, ver, platform, ar, file, errors, label) {
       errors.push(`${at}: the archive's ${why}`);
     }
   }
-  const stem = manifest.halves && typeof manifest.halves === "object" ? manifest.halves.native : undefined;
+  const stem = manifest.parts && typeof manifest.parts === "object" ? manifest.parts.native : undefined;
   if (typeof stem === "string" && stem.length > 0) {
     const lib = `native/${platform}/${stem}${LIBRARY_EXTENSION[platform]}`;
     if (!listEntries(file).includes(lib)) errors.push(`${at}: the archive has no native library for ${platform} (${lib})`);
