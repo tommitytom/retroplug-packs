@@ -73,7 +73,7 @@ test("pack.json naming another version or apiLevel fails", async (t) => {
 });
 
 test("a native archive lacking its platform's library fails; having it passes", async (t) => {
-  const native = manifest({ halves: { native: "rp-tsfix" } });
+  const native = manifest({ parts: { native: "rp-tsfix" } });
   const bad = await setup(t, { archiveManifest: native, platforms: ["linux-x64"], files: ["native/linux-arm64/rp-tsfix.so"] });
   const errs = await run(t, null, [bad.entry]);
   assert.ok(errs.some((e) => /no native library for linux-x64 \(native\/linux-x64\/rp-tsfix\.so\)/.test(e)), errs.join("\n"));
@@ -82,7 +82,7 @@ test("a native archive lacking its platform's library fails; having it passes", 
 });
 
 test("library file naming follows the platform", async (t) => {
-  const native = manifest({ halves: { native: "rp-tsfix" } });
+  const native = manifest({ parts: { native: "rp-tsfix" } });
   const s = await setup(t, {
     archiveManifest: native,
     platforms: ["macos-universal"],
