@@ -390,6 +390,78 @@
           ]
         }
       ]
+    },
+    {
+      "version": "0.4.1",
+      "apiLevel": 8,
+      "archives": {
+        "linux-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.4.1/mesen-0.4.1-linux-x64.rppack",
+          "sha256": "703a1c14e4745b9b9d78275116287c77126284b53c98b0dfea231266b1db03e1",
+          "size": 2930750
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.4.1/mesen-0.4.1-linux-arm64.rppack",
+          "sha256": "5574d1f2ce4aa89cc914550dc759ee05c35ae92c665424394ac8c372ddf88632",
+          "size": 2990419
+        },
+        "macos-universal": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.4.1/mesen-0.4.1-macos-universal.rppack",
+          "sha256": "80a58401f38c8ab74f0723fca3630646bb5d16aa14885845ddc5b76c9e04a716",
+          "size": 4371120
+        },
+        "windows-x64": {
+          "url": "https://github.com/tommitytom/RetroPlug-mesen/releases/download/v0.4.1/mesen-0.4.1-windows-x64.rppack",
+          "sha256": "f9d03c08794381acc5f7107ab6165b6070c2fdb1b9acd80b1308a9c440de68ed",
+          "size": 2278426
+        }
+      },
+      "provides": {
+        "platforms": [
+          "nes",
+          "sms",
+          "gg",
+          "gba"
+        ]
+      },
+      "romRules": [
+        {
+          "platform": "nes",
+          "extensions": [
+            ".nes"
+          ],
+          "bytes": [
+            {
+              "at": 0,
+              "hex": "4e45531a"
+            }
+          ]
+        },
+        {
+          "platform": "gba",
+          "extensions": [
+            ".gba"
+          ],
+          "bytes": [
+            {
+              "at": 4,
+              "hex": "24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce20"
+            }
+          ]
+        },
+        {
+          "platform": "sms",
+          "extensions": [
+            ".sms"
+          ]
+        },
+        {
+          "platform": "gg",
+          "extensions": [
+            ".gg"
+          ]
+        }
+      ]
     }
   ]
 }
